@@ -253,7 +253,7 @@ fn join_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> Vec<Vec<Node>> {
 /// splice every closed piece (a loop the route goes round, e.g. a turnaround
 /// block, whose members are listed apart from the rest of the route) into
 /// another piece at the first node they share, so the route leaves its path,
-/// goes round the loop and continues from the same node. Shorter loops go first,
+/// goes round the loop and continues from the same node. Shorter loops (in metres) go first,
 /// so a detour is spliced into a circular route and not the other way round, and
 /// a loop goes after the loops already spliced at the same node. `None` when no
 /// closed piece touches another one.
@@ -264,7 +264,9 @@ fn splice_loops(pieces: &[Vec<Node>]) -> Option<Vec<Vec<Node>>> {
         let mut rings: Vec<usize> = (0..pieces.len())
             .filter(|&r| is_closed(&pieces[r]))
             .collect();
-        rings.sort_by_key(|&r| pieces[r].len());
+        let length =
+            |way: &[Node]| -> f64 { way.windows(2).map(|w| dist_haversine(&w[0], &w[1])).sum() };
+        rings.sort_by(|&a, &b| length(&pieces[a]).total_cmp(&length(&pieces[b])));
         for r in rings {
             for t in (0..pieces.len()).filter(|&t| t != r) {
                 let shared = pieces[t]
@@ -1199,6 +1201,31 @@ mod tests {
         assert_eq!(status, ParseStatus::Sorted);
         assert_eq!(out.len(), 1);
         assert_eq!(ids(&out[0]), vec![1, 2, 5, 6, 2, 3, 4, 1]);
+    }
+
+    #[test]
+    fn flatten_ways_splices_a_detour_with_more_nodes_than_the_circular_route() {
+        // circular route 1-2-3-4-1 and a short detour 2-5-6-7-8-9-2 with more
+        // nodes: the shorter one in metres is the detour
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 1.0, 1.0)],
+            vec![n(3, 1.0, 1.0), n(4, 1.0, 0.0)],
+            vec![n(4, 1.0, 0.0), n(1, 0.0, 0.0)],
+            vec![
+                n(2, 0.0, 1.0),
+                n(5, -0.01, 1.0),
+                n(6, -0.01, 1.01),
+                n(7, -0.01, 1.02),
+                n(8, 0.0, 1.02),
+                n(9, 0.0, 1.01),
+                n(2, 0.0, 1.0),
+            ],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        assert_eq!(out.len(), 1);
+        assert_eq!(ids(&out[0]), vec![1, 2, 5, 6, 7, 8, 9, 2, 3, 4, 1]);
     }
 
     #[test]
