@@ -184,3 +184,16 @@ fn get_public_transports_joins_the_original_sort_before_the_resort() {
     assert_eq!(pts[0].parse_status, ParseStatus::JoinedSorted);
     assert_eq!(pts[0].geometry.len(), 1);
 }
+
+#[test]
+fn get_public_transports_splices_a_loop_listed_apart_from_the_route() {
+    // r16408906 (bus, Neuquén) version 19: the turnaround loop at the end of the
+    // out-and-back stem near the start is listed after the last way, and 3 ways
+    // before the end are missing (a gap within tolerance)
+    let parser = Parser::new_ptv2("tests/r16408906.pbf", 1).unwrap();
+    let pts = parser.get_public_transports(500.0);
+    assert_eq!(pts.len(), 1);
+    assert_eq!(pts[0].id, 16408906);
+    assert_eq!(pts[0].parse_status, ParseStatus::JoinedSorted);
+    assert_eq!(pts[0].geometry.len(), 1);
+}

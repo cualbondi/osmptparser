@@ -250,6 +250,44 @@ fn join_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> Vec<Vec<Node>> {
     joined
 }
 
+/// splice every closed piece (a loop the route goes round, e.g. a turnaround
+/// block, whose members are listed apart from the rest of the route) into
+/// another piece at the first node they share, so the route leaves its path,
+/// goes round the loop and continues from the same node. `None` when no closed
+/// piece touches another one.
+fn splice_loops(pieces: &[Vec<Node>]) -> Option<Vec<Vec<Node>>> {
+    let mut pieces = pieces.to_vec();
+    let mut spliced = false;
+    'splice: loop {
+        for r in (0..pieces.len()).filter(|&r| is_closed(&pieces[r])) {
+            for t in (0..pieces.len()).filter(|&t| t != r) {
+                let shared = pieces[t]
+                    .iter()
+                    .enumerate()
+                    .find_map(|(j, node)| pieces[r].iter().position(|m| m == node).map(|k| (j, k)));
+                if let Some((j, k)) = shared {
+                    let ring = pieces.remove(r);
+                    let t = if t > r { t - 1 } else { t };
+                    // rotate the loop so it starts and ends at the shared node
+                    let mut rotated = ring[k..].to_vec();
+                    rotated.extend_from_slice(&ring[1..=k]);
+                    let tail = pieces[t].split_off(j + 1);
+                    pieces[t].extend_from_slice(&rotated[1..]);
+                    pieces[t].extend(tail);
+                    spliced = true;
+                    continue 'splice;
+                }
+            }
+        }
+        break;
+    }
+    if spliced {
+        Some(pieces)
+    } else {
+        None
+    }
+}
+
 fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
     if ways.is_empty() {
         return (Vec::new(), ParseStatus::Broken);
@@ -273,6 +311,14 @@ fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, Parse
         let resorted_passed = first_pass(resorted);
         if resorted_passed.len() == 1 {
             return (resorted_passed, ParseStatus::Sorted);
+        }
+    }
+    // a loop listed apart from the route (it is entered from the middle of the
+    // chain, so no sort can put it in place): splice it in and start over
+    if let Some(spliced) = splice_loops(&passed) {
+        let (f_ways, f_status) = flatten_ways(&spliced, tolerance);
+        if f_status != ParseStatus::Broken {
+            return (f_ways, ParseStatus::Sorted.combine(f_status));
         }
     }
     let joined = join_ways(&passed, tolerance);
@@ -1071,6 +1117,68 @@ mod tests {
         assert_eq!(status, ParseStatus::Sorted);
         assert_eq!(out.len(), 1);
         assert_eq!(ids(&out[0]), vec![1, 2, 3, 4, 5, 6]);
+    }
+
+    #[test]
+    fn flatten_ways_splices_a_loop_listed_apart_from_the_route() {
+        // route 1-2-3-4 goes round the loop 2-5-6-2 at node 2 (an interior node of
+        // the chain), but the loop ways are listed after the rest of the route
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+            vec![n(2, 0.0, 1.0), n(5, 1.0, 1.0)],
+            vec![n(5, 1.0, 1.0), n(6, 1.0, 2.0)],
+            vec![n(6, 1.0, 2.0), n(2, 0.0, 1.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        assert_eq!(out.len(), 1);
+        assert_eq!(ids(&out[0]), vec![1, 2, 5, 6, 2, 3, 4]);
+    }
+
+    #[test]
+    fn flatten_ways_splices_a_loop_at_the_end_of_an_out_and_back_stem() {
+        // 1-2, stem 2-3 out and back, loop 3-5-6-3 listed last, then 2-4
+        let stem = vec![n(3, 0.0, 2.0), n(2, 0.0, 1.0)];
+        let ways = vec![
+            vec![n(2, 0.0, 1.0), n(1, 0.0, 0.0)],
+            stem.clone(),
+            stem,
+            vec![n(2, 0.0, 1.0), n(4, -1.0, 1.0)],
+            vec![n(5, 1.0, 2.0), n(3, 0.0, 2.0)],
+            vec![n(5, 1.0, 2.0), n(6, 1.0, 3.0)],
+            vec![n(3, 0.0, 2.0), n(6, 1.0, 3.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        assert_eq!(out.len(), 1);
+        assert_eq!(ids(&out[0]), vec![1, 2, 3, 5, 6, 3, 2, 4]);
+    }
+
+    #[test]
+    fn flatten_ways_splices_a_loop_then_joins_a_gap() {
+        // loop listed apart and a 1 m gap between 4 and 7
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 0.001)],
+            vec![n(2, 0.0, 0.001), n(4, 0.0, 0.002)],
+            vec![n(7, 0.0, 0.00201), n(8, 0.0, 0.003)],
+            vec![n(2, 0.0, 0.001), n(5, 0.001, 0.001)],
+            vec![n(5, 0.001, 0.001), n(2, 0.0, 0.001)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::JoinedSorted);
+        assert_eq!(out.len(), 1);
+        assert_eq!(ids(&out[0]), vec![1, 2, 5, 2, 4, 7, 8]);
+    }
+
+    #[test]
+    fn splice_loops_ignores_a_loop_that_touches_nothing() {
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(5, 1.0, 1.0), n(6, 1.0, 2.0), n(5, 1.0, 1.0)],
+        ];
+        assert!(splice_loops(&ways).is_none());
     }
 
     #[test]
