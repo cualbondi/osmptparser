@@ -209,3 +209,15 @@ fn get_public_transports_sorts_from_any_piece_when_the_greedy_walk_strands_some(
     assert_eq!(pts[0].parse_status, ParseStatus::JoinedSorted);
     assert_eq!(pts[0].geometry.len(), 1);
 }
+
+#[test]
+fn get_public_transports_drives_a_stem_listed_once_out_and_back() {
+    // r15671171 (bus, Línea 4) version 13: the stem to the loop at the far end is
+    // listed once, so the route forks where the loop starts
+    let parser = Parser::new_ptv2("tests/r15671171.pbf", 1).unwrap();
+    let pts = parser.get_public_transports(500.0);
+    assert_eq!(pts.len(), 1);
+    assert_eq!(pts[0].id, 15671171);
+    assert_eq!(pts[0].parse_status, ParseStatus::Sorted);
+    assert_eq!(pts[0].geometry.len(), 1);
+}
