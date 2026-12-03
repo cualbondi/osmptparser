@@ -2,8 +2,8 @@
 
 Loops listed apart from the route
 
- - Fixed: a route that goes round a loop (a turnaround block, a detour around a square) entered from the middle of the chain, with the loop's way members listed apart from the rest of the route, is no longer `Broken`, nor `Joined` with straight-line jumps to and from the loop: after the sorts, every closed piece is spliced into the piece it shares a node with, at that node, and the flattening starts over on the spliced pieces (`Sorted`, or `JoinedSorted` when a gap is still joined). Routes that sort without it are unchanged.
- - Measured on the 2026-12-03 Geofabrik Argentina extract (4061 route relations, gap 500 m): 19 of the 223 `Broken` routes now parse (7 `Sorted`, 12 `JoinedSorted`), and 71 routes that already parsed change geometry, every one of them as long or shorter (fewer metres of straight-line jumps; 18 of them went from `Joined` to `Sorted`, no jump left). No other route changed.
+ - Fixed: a route that goes round a loop (a turnaround block, a detour around a square) entered from the middle of the chain, with the loop's way members listed apart from the rest of the route, is no longer `Broken`, nor `Joined` with straight-line jumps to and from the loop: after the sorts, every closed piece (shortest first, also those that only close once the ways are sorted) is spliced into the piece it shares a node with, at that node and after any loop already spliced there, and the flattening starts over on the spliced pieces (`Sorted`, or `JoinedSorted` when a gap is still joined). Routes that sort without it are unchanged.
+ - Measured on the 2026-12-03 Geofabrik Argentina extract (4061 route relations, gap 500 m): 27 of the 223 `Broken` routes now parse (9 `Sorted`, 18 `JoinedSorted`), and 75 routes that already parsed change geometry, none with more metres of straight-line jumps than before (18 of them went from `Joined` to `Sorted`, no jump left, and 45 from `Joined` to `JoinedSorted`). No other route changed.
  - Added: `tests/r16408906.pbf` (bus, Neuquén, version 19) with an integration test.
 
 ## v4.2.0
