@@ -297,7 +297,7 @@ fn splice_loops(pieces: &[Vec<Node>]) -> Option<Vec<Vec<Node>>> {
     }
 }
 
-fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
+fn sort_and_join(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
     if ways.is_empty() {
         return (Vec::new(), ParseStatus::Broken);
     }
@@ -327,7 +327,7 @@ fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, Parse
     // ways may only close into a loop once sorted
     for pieces in [&passed, &sorted_passed] {
         if let Some(spliced) = splice_loops(pieces) {
-            let (f_ways, f_status) = flatten_ways(&spliced, tolerance);
+            let (f_ways, f_status) = sort_and_join(&spliced, tolerance);
             if f_status != ParseStatus::Broken {
                 return (f_ways, ParseStatus::Sorted.combine(f_status));
             }
@@ -345,6 +345,28 @@ fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, Parse
     }
     if let Some(resorted) = &resorted {
         let joined_resorted = join_ways(resorted, tolerance);
+        if joined_resorted.len() == 1 {
+            return (joined_resorted, ParseStatus::JoinedSorted);
+        }
+    }
+    (Vec::new(), ParseStatus::Broken)
+}
+
+fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
+    let (f_ways, f_status) = sort_and_join(ways, tolerance);
+    if f_status != ParseStatus::Broken || ways.is_empty() {
+        return (f_ways, f_status);
+    }
+    // the greedy walk can also strand pieces from those starts (a spur, a gap
+    // reached too early): try it from every piece
+    let passed = first_pass(ways);
+    for start in 1..passed.len() {
+        let resorted = sort_ways(&passed, start);
+        let resorted_passed = first_pass(&resorted);
+        if resorted_passed.len() == 1 {
+            return (resorted_passed, ParseStatus::Sorted);
+        }
+        let joined_resorted = join_ways(&resorted, tolerance);
         if joined_resorted.len() == 1 {
             return (joined_resorted, ParseStatus::JoinedSorted);
         }

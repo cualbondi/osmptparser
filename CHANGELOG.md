@@ -3,8 +3,9 @@
 Loops listed apart from the route
 
  - Fixed: a route that goes round a loop (a turnaround block, a detour around a square) entered from the middle of the chain, with the loop's way members listed apart from the rest of the route, is no longer `Broken`, nor `Joined` with straight-line jumps to and from the loop: after the sorts, every closed piece (shortest first, also those that only close once the ways are sorted) is spliced into the piece it shares a node with, at that node and after any loop already spliced there, and the flattening starts over on the spliced pieces (`Sorted`, or `JoinedSorted` when a gap is still joined). Routes that sort without it are unchanged.
- - Measured on the 2026-12-03 Geofabrik Argentina extract (4061 route relations, gap 500 m): 27 of the 223 `Broken` routes now parse (9 `Sorted`, 18 `JoinedSorted`), and 75 routes that already parsed change geometry, none with more metres of straight-line jumps than before (18 of them went from `Joined` to `Sorted`, no jump left, and 45 from `Joined` to `JoinedSorted`). No other route changed.
- - Added: `tests/r16408906.pbf` (bus, Neuquén, version 19) with an integration test.
+ - Fixed: when every other sort leaves the route `Broken`, the proximity sort is tried from each piece in turn (it only tried the first way and the first way with a free endpoint, and the greedy walk can strand pieces from both), keeping the first order that gives one line (`Sorted`, or `JoinedSorted` when gaps are joined). Routes that parsed before are unchanged.
+ - Measured on the 2026-12-03 Geofabrik Argentina extract (4061 route relations, gap 500 m): 39 of the 223 `Broken` routes now parse (9 `Sorted`, 30 `JoinedSorted`; 12 of them by sorting from another piece), and 75 routes that already parsed change geometry, none with more metres of straight-line jumps than before (18 of them went from `Joined` to `Sorted`, no jump left, and 45 from `Joined` to `JoinedSorted`). No other route changed.
+ - Added: `tests/r16408906.pbf` (bus, Neuquén, version 19) and `tests/r5317321.pbf` (bus, Línea 9A, version 11) with integration tests.
 
 ## v4.2.0
 

@@ -197,3 +197,15 @@ fn get_public_transports_splices_a_loop_listed_apart_from_the_route() {
     assert_eq!(pts[0].parse_status, ParseStatus::JoinedSorted);
     assert_eq!(pts[0].geometry.len(), 1);
 }
+
+#[test]
+fn get_public_transports_sorts_from_any_piece_when_the_greedy_walk_strands_some() {
+    // r5317321 (bus, Línea 9A) version 11: nearest-neighbour sorts from the first
+    // way and from the first free endpoint both leave pieces beyond the gap tolerance
+    let parser = Parser::new_ptv2("tests/r5317321.pbf", 1).unwrap();
+    let pts = parser.get_public_transports(500.0);
+    assert_eq!(pts.len(), 1);
+    assert_eq!(pts[0].id, 5317321);
+    assert_eq!(pts[0].parse_status, ParseStatus::JoinedSorted);
+    assert_eq!(pts[0].geometry.len(), 1);
+}
