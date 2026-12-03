@@ -253,19 +253,26 @@ fn join_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> Vec<Vec<Node>> {
 /// splice every closed piece (a loop the route goes round, e.g. a turnaround
 /// block, whose members are listed apart from the rest of the route) into
 /// another piece at the first node they share, so the route leaves its path,
-/// goes round the loop and continues from the same node. `None` when no closed
-/// piece touches another one.
+/// goes round the loop and continues from the same node. Shorter loops go first,
+/// so a detour is spliced into a circular route and not the other way round, and
+/// a loop goes after the loops already spliced at the same node. `None` when no
+/// closed piece touches another one.
 fn splice_loops(pieces: &[Vec<Node>]) -> Option<Vec<Vec<Node>>> {
     let mut pieces = pieces.to_vec();
     let mut spliced = false;
     'splice: loop {
-        for r in (0..pieces.len()).filter(|&r| is_closed(&pieces[r])) {
+        let mut rings: Vec<usize> = (0..pieces.len())
+            .filter(|&r| is_closed(&pieces[r]))
+            .collect();
+        rings.sort_by_key(|&r| pieces[r].len());
+        for r in rings {
             for t in (0..pieces.len()).filter(|&t| t != r) {
                 let shared = pieces[t]
                     .iter()
                     .enumerate()
                     .find_map(|(j, node)| pieces[r].iter().position(|m| m == node).map(|k| (j, k)));
                 if let Some((j, k)) = shared {
+                    let j = pieces[t].iter().rposition(|m| *m == pieces[t][j]).unwrap();
                     let ring = pieces.remove(r);
                     let t = if t > r { t - 1 } else { t };
                     // rotate the loop so it starts and ends at the shared node
@@ -1170,6 +1177,47 @@ mod tests {
         assert_eq!(status, ParseStatus::JoinedSorted);
         assert_eq!(out.len(), 1);
         assert_eq!(ids(&out[0]), vec![1, 2, 5, 2, 4, 7, 8]);
+    }
+
+    #[test]
+    fn flatten_ways_splices_a_detour_into_a_circular_route() {
+        // circular route 1-2-3-4-1 with the detour loop 2-5-6-2 listed apart:
+        // the route still starts and ends at 1
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 1.0, 1.0)],
+            vec![n(3, 1.0, 1.0), n(4, 1.0, 0.0)],
+            vec![n(4, 1.0, 0.0), n(1, 0.0, 0.0)],
+            vec![n(2, 0.0, 1.0), n(5, -1.0, 1.0)],
+            vec![n(5, -1.0, 1.0), n(6, -1.0, 2.0)],
+            vec![n(6, -1.0, 2.0), n(2, 0.0, 1.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        assert_eq!(out.len(), 1);
+        assert_eq!(ids(&out[0]), vec![1, 2, 5, 6, 2, 3, 4, 1]);
+    }
+
+    #[test]
+    fn splice_loops_keeps_the_order_of_two_loops_at_the_same_node() {
+        let pieces = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![
+                n(2, 0.0, 1.0),
+                n(5, 1.0, 1.0),
+                n(6, 1.0, 2.0),
+                n(2, 0.0, 1.0),
+            ],
+            vec![
+                n(2, 0.0, 1.0),
+                n(7, -1.0, 1.0),
+                n(8, -1.0, 2.0),
+                n(2, 0.0, 1.0),
+            ],
+        ];
+        let out = splice_loops(&pieces).unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(ids(&out[0]), vec![1, 2, 5, 6, 2, 7, 8, 2, 3]);
     }
 
     #[test]
