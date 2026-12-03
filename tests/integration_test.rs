@@ -221,3 +221,15 @@ fn get_public_transports_drives_a_stem_listed_once_out_and_back() {
     assert_eq!(pts[0].parse_status, ParseStatus::Sorted);
     assert_eq!(pts[0].geometry.len(), 1);
 }
+
+#[test]
+fn get_public_transports_keeps_the_shorter_jumps_when_splicing_a_loop_still_joins_gaps() {
+    // r5401980 (bus, line 40, Donostia) version 55: its roundabouts splice in,
+    // but the spliced line jumps two 360 m gaps the listed order does not
+    let parser = Parser::new_ptv2("tests/r5401980.pbf", 1).unwrap();
+    let pts = parser.get_public_transports(500.0);
+    assert_eq!(pts.len(), 1);
+    assert_eq!(pts[0].id, 5401980);
+    assert_eq!(pts[0].parse_status, ParseStatus::Joined);
+    assert_eq!(pts[0].geometry.len(), 1);
+}

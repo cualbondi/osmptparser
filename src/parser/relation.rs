@@ -250,6 +250,10 @@ fn join_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> Vec<Vec<Node>> {
     joined
 }
 
+fn way_length(way: &[Node]) -> f64 {
+    way.windows(2).map(|w| dist_haversine(&w[0], &w[1])).sum()
+}
+
 /// splice every closed piece (a loop the route goes round, e.g. a turnaround
 /// block, whose members are listed apart from the rest of the route) into
 /// another piece at the first node they share, so the route leaves its path,
@@ -264,9 +268,7 @@ fn splice_loops(pieces: &[Vec<Node>]) -> Option<Vec<Vec<Node>>> {
         let mut rings: Vec<usize> = (0..pieces.len())
             .filter(|&r| is_closed(&pieces[r]))
             .collect();
-        let length =
-            |way: &[Node]| -> f64 { way.windows(2).map(|w| dist_haversine(&w[0], &w[1])).sum() };
-        rings.sort_by(|&a, &b| length(&pieces[a]).total_cmp(&length(&pieces[b])));
+        rings.sort_by(|&a, &b| way_length(&pieces[a]).total_cmp(&way_length(&pieces[b])));
         for r in rings {
             for t in (0..pieces.len()).filter(|&t| t != r) {
                 let shared = pieces[t]
@@ -325,31 +327,41 @@ fn sort_and_join(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, Pars
     // a loop listed apart from the route (it is entered from the middle of the
     // chain, so no sort can put it in place): splice it in and start over. Its
     // ways may only close into a loop once sorted
+    let mut spliced = None;
     for pieces in [&passed, &sorted_passed] {
-        if let Some(spliced) = splice_loops(pieces) {
-            let (f_ways, f_status) = sort_and_join(&spliced, tolerance);
+        if let Some(pieces) = splice_loops(pieces) {
+            let (f_ways, f_status) = sort_and_join(&pieces, tolerance);
             if f_status != ParseStatus::Broken {
-                return (f_ways, ParseStatus::Sorted.combine(f_status));
+                let f_status = ParseStatus::Sorted.combine(f_status);
+                if f_status == ParseStatus::Sorted {
+                    return (f_ways, f_status);
+                }
+                spliced = Some((f_ways, f_status));
+                break;
             }
         }
     }
-    let joined = join_ways(&passed, tolerance);
-    if joined.len() == 1 {
-        return (joined, ParseStatus::Joined);
-    }
     // join the original sort first so a route that joined before keeps joining,
     // then the resort as a last resort
-    let joined_sorted = join_ways(&sorted, tolerance);
-    if joined_sorted.len() == 1 {
-        return (joined_sorted, ParseStatus::JoinedSorted);
-    }
+    let mut joins = vec![
+        (&passed, ParseStatus::Joined),
+        (&sorted, ParseStatus::JoinedSorted),
+    ];
     if let Some(resorted) = &resorted {
-        let joined_resorted = join_ways(resorted, tolerance);
-        if joined_resorted.len() == 1 {
-            return (joined_resorted, ParseStatus::JoinedSorted);
-        }
+        joins.push((resorted, ParseStatus::JoinedSorted));
     }
-    (Vec::new(), ParseStatus::Broken)
+    let joined = joins
+        .into_iter()
+        .map(|(w, status)| (join_ways(w, tolerance), status))
+        .find(|(j, _)| j.len() == 1);
+    // both jump over gaps: keep the shorter line, i.e. the shorter jumps
+    let length = |ways: &[Vec<Node>]| -> f64 { ways.iter().map(|w| way_length(w)).sum() };
+    match (spliced, joined) {
+        (Some(s), Some(j)) if length(&s.0) < length(&j.0) => s,
+        (_, Some(j)) => j,
+        (Some(s), None) => s,
+        (None, None) => (Vec::new(), ParseStatus::Broken),
+    }
 }
 
 fn sort_from_any_start(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
