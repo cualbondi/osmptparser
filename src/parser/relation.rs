@@ -421,7 +421,12 @@ fn out_and_back_spurs(ways: &[Vec<Node>]) -> Vec<Vec<Vec<Node>>> {
     let mut segments: Vec<(usize, usize, usize)> = Vec::new();
     for (i, w) in ways.iter().enumerate() {
         let cuts: Vec<usize> = (0..w.len())
-            .filter(|&k| k == 0 || k == w.len() - 1 || on_ways[&w[k].id] > 1)
+            .filter(|&k| {
+                k == 0
+                    || k == w.len() - 1
+                    || on_ways[&w[k].id] > 1
+                    || w.iter().filter(|m| m.id == w[k].id).count() > 1
+            })
             .collect();
         segments.extend(cuts.windows(2).map(|c| (i, c[0], c[1])));
     }
@@ -512,7 +517,11 @@ fn out_and_back_spurs(ways: &[Vec<Node>]) -> Vec<Vec<Vec<Node>>> {
         }
         let (side_v, length_v) = side(v, &path);
         let dead_end = |nodes: &[u64]| {
-            let leaves = nodes.iter().filter(|n| at[*n].len() == 1).count();
+            // a tip listed there and back is a turnaround, not where the route ends
+            let leaves = nodes
+                .iter()
+                .filter(|n| at[*n].len() == 1 && passes[*n] % 2 == 1)
+                .count();
             leaves == 0 || (nodes.len() == 1 && leaves == 1)
         };
         let (dead_u, dead_v) = (dead_end(&side_u), dead_end(&side_v));
@@ -613,10 +622,14 @@ fn out_and_back_spurs(ways: &[Vec<Node>]) -> Vec<Vec<Vec<Node>>> {
             }
             let mut ring: Vec<Node> = out.iter().rev().cloned().collect();
             ring.extend_from_slice(&out[1..]);
-            loops.push(ring);
+            loops.push((*path.iter().min().unwrap(), ring));
         }
         let mut rewritten: Vec<Vec<Node>> = Vec::new();
         for (i, w) in ways.iter().enumerate() {
+            if w.len() < 2 {
+                rewritten.push(w.clone());
+                continue;
+            }
             let mut part: Vec<Node> = Vec::new();
             for &(_, a, b) in segments.iter().filter(|s| s.0 == i) {
                 if dropped.contains(&(i, a, b)) {
@@ -624,6 +637,10 @@ fn out_and_back_spurs(ways: &[Vec<Node>]) -> Vec<Vec<Vec<Node>>> {
                         rewritten.push(std::mem::take(&mut part));
                     }
                     part.clear();
+                    // in the place of the spur's first way, to keep the listed order
+                    if let Some((_, ring)) = loops.iter().find(|l| l.0 == (i, a, b)) {
+                        rewritten.push(ring.clone());
+                    }
                 } else {
                     let from = if part.is_empty() { a } else { a + 1 };
                     part.extend_from_slice(&w[from..=b]);
@@ -636,7 +653,6 @@ fn out_and_back_spurs(ways: &[Vec<Node>]) -> Vec<Vec<Vec<Node>>> {
         if rewritten.is_empty() {
             continue;
         }
-        rewritten.extend(loops);
         rewrites.push(rewritten);
     }
     rewrites
@@ -1613,6 +1629,55 @@ mod tests {
         let ways = vec![
             vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
             vec![n(2, 0.0, 1.0), n(10, 1.5, 1.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+        ];
+        let (_, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Broken);
+    }
+
+    #[test]
+    fn flatten_ways_goes_round_a_loop_at_the_end_of_a_stem_in_one_way_once() {
+        // way 2-20-21-22-23-21: a stem to node 21 and a loop back to it, in one way
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![
+                n(2, 0.0, 1.0),
+                n(20, 0.05, 1.0),
+                n(21, 0.1, 1.0),
+                n(22, 0.1, 1.05),
+                n(23, 0.15, 1.0),
+                n(21, 0.1, 1.0),
+            ],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        let ids: Vec<u64> = out[0].iter().map(|n| n.id).collect();
+        assert_eq!(ids, vec![1, 2, 20, 21, 22, 23, 21, 20, 2, 3]);
+    }
+
+    #[test]
+    fn flatten_ways_drives_a_dead_end_out_and_back_when_only_its_tip_is_listed_twice() {
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(10, 0.05, 1.0)],
+            vec![n(10, 0.05, 1.0), n(11, 0.1, 1.0)],
+            vec![n(11, 0.1, 1.0), n(10, 0.05, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        let ids: Vec<u64> = out[0].iter().map(|n| n.id).collect();
+        assert_eq!(ids, vec![1, 2, 10, 11, 10, 2, 3]);
+    }
+
+    #[test]
+    fn flatten_ways_keeps_a_one_node_way_when_driving_a_dead_end_out_and_back() {
+        // the one-node way (a way clipped by the extract) is too far to join
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(2, 0.0, 1.0), n(10, 0.1, 1.0)],
+            vec![n(50, 0.0, 10.0)],
             vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
         ];
         let (_, status) = flatten_ways(&ways, 50.0);
