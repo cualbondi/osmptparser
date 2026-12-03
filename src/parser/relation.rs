@@ -321,11 +321,14 @@ fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, Parse
         }
     }
     // a loop listed apart from the route (it is entered from the middle of the
-    // chain, so no sort can put it in place): splice it in and start over
-    if let Some(spliced) = splice_loops(&passed) {
-        let (f_ways, f_status) = flatten_ways(&spliced, tolerance);
-        if f_status != ParseStatus::Broken {
-            return (f_ways, ParseStatus::Sorted.combine(f_status));
+    // chain, so no sort can put it in place): splice it in and start over. Its
+    // ways may only close into a loop once sorted
+    for pieces in [&passed, &sorted_passed] {
+        if let Some(spliced) = splice_loops(pieces) {
+            let (f_ways, f_status) = flatten_ways(&spliced, tolerance);
+            if f_status != ParseStatus::Broken {
+                return (f_ways, ParseStatus::Sorted.combine(f_status));
+            }
         }
     }
     let joined = join_ways(&passed, tolerance);
@@ -1218,6 +1221,25 @@ mod tests {
         let out = splice_loops(&pieces).unwrap();
         assert_eq!(out.len(), 1);
         assert_eq!(ids(&out[0]), vec![1, 2, 5, 6, 2, 7, 8, 2, 3]);
+    }
+
+    #[test]
+    fn flatten_ways_splices_a_loop_whose_ways_close_only_once_sorted() {
+        // route 1-2-3-4 with the loop 2-5-6-2 at node 2, its ways mixed with the
+        // route's: they only make a closed piece after the proximity sort
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(5, 1.0, 1.0), n(6, 1.0, 2.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+            vec![n(2, 0.0, 1.0), n(5, 1.0, 1.0)],
+            vec![n(6, 1.0, 2.0), n(2, 0.0, 1.0)],
+        ];
+        assert!(splice_loops(&first_pass(&ways)).is_none());
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        assert_eq!(out.len(), 1);
+        assert_eq!(ids(&out[0]), vec![1, 2, 6, 5, 2, 3, 4]);
     }
 
     #[test]
