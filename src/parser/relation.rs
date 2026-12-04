@@ -387,6 +387,89 @@ fn sort_from_any_start(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>
 }
 
 fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
+    let (f_ways, f_status) = flatten_all_ways(ways, tolerance);
+    if f_status != ParseStatus::Broken {
+        return (f_ways, f_status);
+    }
+    // one small way too many (a link at a junction, a leftover of an old
+    // itinerary) is enough to leave a route with no single line through it
+    for (removed, status) in removable(ways) {
+        let rest: Vec<Vec<Node>> = (0..ways.len())
+            .filter(|i| !removed.contains(i))
+            .map(|i| ways[i].clone())
+            .collect();
+        let (f_ways, f_status) = flatten_all_ways(&rest, tolerance);
+        if f_status != ParseStatus::Broken {
+            return (f_ways, status);
+        }
+    }
+    (Vec::new(), ParseStatus::Broken)
+}
+
+/// share of the length of the ways of a route that can be left out to parse it
+const REMOVABLE_SHARE: f64 = 0.02;
+
+/// what can be left out of `ways` when they do not flatten, shortest first: one
+/// way, or one group of ways sharing no node with the rest (never the longest
+/// group), at most `REMOVABLE_SHARE` of the total length. Each comes with the
+/// status to report: `WayRemoved` for a way that touches other ways,
+/// `GroupRemoved` for a disconnected group (also of one way)
+fn removable(ways: &[Vec<Node>]) -> Vec<(Vec<usize>, ParseStatus)> {
+    let lengths: Vec<f64> = ways.iter().map(|w| way_length(w)).collect();
+    let limit = REMOVABLE_SHARE * lengths.iter().sum::<f64>();
+    // group[i]: smallest index of a way connected to way i through shared nodes
+    let mut group: Vec<usize> = (0..ways.len()).collect();
+    let mut on_way: HashMap<u64, usize> = HashMap::new();
+    for (i, way) in ways.iter().enumerate() {
+        for node in way {
+            let (a, b) = (group[i], group[*on_way.entry(node.id).or_insert(i)]);
+            if a != b {
+                let (from, to) = (a.max(b), a.min(b));
+                group
+                    .iter_mut()
+                    .filter(|g| **g == from)
+                    .for_each(|g| *g = to);
+            }
+        }
+    }
+    let members = |g: usize| -> Vec<usize> { (0..ways.len()).filter(|&i| group[i] == g).collect() };
+    let length = |idx: &[usize]| -> f64 { idx.iter().map(|&i| lengths[i]).sum() };
+    let mut groups: Vec<Vec<usize>> = (0..ways.len())
+        .filter(|&i| group[i] == i)
+        .map(members)
+        .collect();
+    groups.sort_by(|a, b| length(a).total_cmp(&length(b)));
+    groups.pop();
+    // a way with one node is cut by the extract: how long it is is not known
+    groups.retain(|g| g.iter().all(|&i| ways[i].len() > 1));
+    let mut out: Vec<(Vec<usize>, ParseStatus)> = groups
+        .into_iter()
+        .map(|g| (g, ParseStatus::GroupRemoved))
+        .collect();
+    // a connected way only gets in the way where the route branches (a node on
+    // three or more ways) or as a stub (an end on no other way)
+    let mut uses: HashMap<u64, usize> = HashMap::new();
+    for way in ways {
+        let mut ids: Vec<u64> = way.iter().map(|n| n.id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        for id in ids {
+            *uses.entry(id).or_insert(0) += 1;
+        }
+    }
+    for (i, way) in ways.iter().enumerate() {
+        let stub = uses[&way[0].id] == 1 || uses[&way[way.len() - 1].id] == 1;
+        if members(group[i]).len() > 1 && (stub || way.iter().any(|n| uses[&n.id] > 2)) {
+            out.push((vec![i], ParseStatus::WayRemoved));
+        }
+    }
+    out.retain(|(idx, _)| length(idx) <= limit);
+    out.sort_by(|a, b| length(&a.0).total_cmp(&length(&b.0)));
+    out
+}
+
+/// `flatten_ways` using every way
+fn flatten_all_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
     let (f_ways, f_status) = sort_from_any_start(ways, tolerance);
     if f_status != ParseStatus::Broken {
         return (f_ways, f_status);
@@ -1769,6 +1852,53 @@ mod tests {
         assert_eq!(status, ParseStatus::Sorted);
         let ids: Vec<u64> = out[0].iter().map(|n| n.id).collect();
         assert_eq!(ids, vec![1, 2, 10, 11, 10, 2, 3]);
+    }
+
+    #[test]
+    fn flatten_ways_removes_one_small_way_that_forks_the_route() {
+        // 0.001 degrees of stub at node 3 of a route 4 degrees long. Listed
+        // first, it is taken as an end of the route, which then has three
+        let ways = vec![
+            vec![n(3, 0.0, 2.0), n(30, 0.001, 2.0)],
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+            vec![n(4, 0.0, 3.0), n(5, 0.0, 4.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::WayRemoved);
+        let ids: Vec<u64> = out[0].iter().map(|n| n.id).collect();
+        assert_eq!(ids, vec![1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn flatten_ways_removes_one_small_group_away_from_the_route() {
+        // ways 40-41-42 touch each other but not the route, and are too far to join
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(40, 1.0, 1.0), n(41, 1.0, 1.001)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(41, 1.0, 1.001), n(42, 1.0, 1.002)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::GroupRemoved);
+        let ids: Vec<u64> = out[0].iter().map(|n| n.id).collect();
+        assert_eq!(ids, vec![1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn flatten_ways_does_not_remove_more_than_the_removable_share() {
+        // the stub at node 3 is 0.1 degrees of a route 4.1 degrees long
+        let ways = vec![
+            vec![n(3, 0.0, 2.0), n(30, 0.1, 2.0)],
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+            vec![n(4, 0.0, 3.0), n(5, 0.0, 4.0)],
+        ];
+        let (_, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Broken);
     }
 
     #[test]
