@@ -984,31 +984,35 @@ impl Relation {
         for way in self.ways.iter().filter(|w| is_itinerary_role(&w.role)) {
             let tag = |k: &str| way.tags.get(k).map(String::as_str);
             let roundabout = matches!(tag("junction"), Some("roundabout" | "circular"));
-            // a contraflow bus lane lets the bus travel a one-way street both ways
-            let contraflow = way.tags.iter().any(|(k, v)| {
-                (k.starts_with("busway") && v.starts_with("opposite"))
-                    || matches!(
-                        k.as_str(),
-                        "lanes:bus:backward"
-                            | "lanes:psv:backward"
-                            | "bus:backward"
-                            | "psv:backward"
-                    )
-            });
             let oneway = tag("oneway:bus")
                 .or(tag("oneway:psv"))
-                .or(if contraflow {
-                    Some("no")
-                } else {
-                    tag("oneway")
-                })
+                .or(tag("oneway"))
                 .unwrap_or(if roundabout { "yes" } else { "no" });
+            let forward = match oneway {
+                "yes" | "true" | "1" => true,
+                "-1" | "reverse" => false,
+                _ => continue,
+            };
+            // a contraflow bus lane lets the bus travel a one-way street both ways
+            let back = if forward { "backward" } else { "forward" };
+            let allowed = |k: String| matches!(tag(&k), Some("yes" | "designated"));
+            let lane = |k: String| tag(&k).is_some_and(|v| v != "0");
+            let contraflow = way
+                .tags
+                .iter()
+                .any(|(k, v)| k.starts_with("busway") && v.starts_with("opposite"))
+                || ["bus", "psv"]
+                    .iter()
+                    .any(|m| allowed(format!("{m}:{back}")) || lane(format!("lanes:{m}:{back}")));
+            if contraflow && tag("oneway:bus").or(tag("oneway:psv")).is_none() {
+                continue;
+            }
             for w in way.nodes.windows(2) {
-                match oneway {
-                    "yes" | "true" | "1" => legal.insert((w[0].id, w[1].id)),
-                    "-1" | "reverse" => legal.insert((w[1].id, w[0].id)),
-                    _ => break,
-                };
+                if forward {
+                    legal.insert((w[0].id, w[1].id));
+                } else {
+                    legal.insert((w[1].id, w[0].id));
+                }
             }
         }
         let (mut along, mut against) = (0.0, 0.0);
@@ -1907,9 +1911,25 @@ mod tests {
                 &[("oneway", "-1"), ("busway:left", "opposite_lane")],
                 vec![n(4, 0.0, 0.02), n(5, 0.0, 0.04)],
             ),
+            way_tagged(
+                5,
+                &[("oneway", "-1"), ("lanes:bus:forward", "1")],
+                vec![n(5, 0.0, 0.04), n(6, 0.0, 0.06)],
+            ),
+            // a bus lane with the traffic, or a ban on going back, keeps it one-way
+            way_tagged(
+                6,
+                &[("oneway", "yes"), ("lanes:bus:forward", "1")],
+                vec![n(6, 0.0, 0.06), n(7, 0.0, 0.08)],
+            ),
+            way_tagged(
+                7,
+                &[("oneway", "yes"), ("bus:backward", "no")],
+                vec![n(7, 0.0, 0.08), n(8, 0.0, 0.1)],
+            ),
         ]);
         let (out, _) = rel.flatten_ways(50.0, false);
-        assert_eq!(ids(&out[0]), vec![1, 2, 3, 4, 5]);
+        assert_eq!(ids(&out[0]), vec![1, 2, 3, 4, 5, 6, 7, 8]);
     }
 
     #[test]
