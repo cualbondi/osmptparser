@@ -459,7 +459,10 @@ fn removable(ways: &[Vec<Node>]) -> Vec<(Vec<usize>, ParseStatus)> {
     }
     for (i, way) in ways.iter().enumerate() {
         let stub = uses[&way[0].id] == 1 || uses[&way[way.len() - 1].id] == 1;
-        if members(group[i]).len() > 1 && (stub || way.iter().any(|n| uses[&n.id] > 2)) {
+        if way.len() > 1
+            && members(group[i]).len() > 1
+            && (stub || way.iter().any(|n| uses[&n.id] > 2))
+        {
             out.push((vec![i], ParseStatus::WayRemoved));
         }
     }
@@ -1896,6 +1899,19 @@ mod tests {
             vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
             vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
             vec![n(4, 0.0, 3.0), n(5, 0.0, 4.0)],
+        ];
+        let (_, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Broken);
+    }
+
+    #[test]
+    fn flatten_ways_does_not_remove_a_way_cut_by_the_extract() {
+        // the one-node way at node 3 is all the extract has of a third way there
+        let ways = vec![
+            vec![n(3, 0.0, 2.0)],
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
         ];
         let (_, status) = flatten_ways(&ways, 50.0);
         assert_eq!(status, ParseStatus::Broken);
