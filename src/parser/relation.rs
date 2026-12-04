@@ -1,5 +1,5 @@
 use serde_json::json;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::parse_status::ParseStatus;
@@ -250,7 +250,56 @@ fn join_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> Vec<Vec<Node>> {
     joined
 }
 
-fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
+fn way_length(way: &[Node]) -> f64 {
+    way.windows(2).map(|w| dist_haversine(&w[0], &w[1])).sum()
+}
+
+/// splice every closed piece (a loop the route goes round, e.g. a turnaround
+/// block, whose members are listed apart from the rest of the route) into
+/// another piece at the first node they share, so the route leaves its path,
+/// goes round the loop and continues from the same node. Shorter loops (in metres) go first,
+/// so a detour is spliced into a circular route and not the other way round, and
+/// a loop goes after the loops already spliced at the same node. `None` when no
+/// closed piece touches another one.
+fn splice_loops(pieces: &[Vec<Node>]) -> Option<Vec<Vec<Node>>> {
+    let mut pieces = pieces.to_vec();
+    let mut spliced = false;
+    'splice: loop {
+        let mut rings: Vec<usize> = (0..pieces.len())
+            .filter(|&r| is_closed(&pieces[r]))
+            .collect();
+        rings.sort_by(|&a, &b| way_length(&pieces[a]).total_cmp(&way_length(&pieces[b])));
+        for r in rings {
+            for t in (0..pieces.len()).filter(|&t| t != r) {
+                let shared = pieces[t]
+                    .iter()
+                    .enumerate()
+                    .find_map(|(j, node)| pieces[r].iter().position(|m| m == node).map(|k| (j, k)));
+                if let Some((j, k)) = shared {
+                    let j = pieces[t].iter().rposition(|m| *m == pieces[t][j]).unwrap();
+                    let ring = pieces.remove(r);
+                    let t = if t > r { t - 1 } else { t };
+                    // rotate the loop so it starts and ends at the shared node
+                    let mut rotated = ring[k..].to_vec();
+                    rotated.extend_from_slice(&ring[1..=k]);
+                    let tail = pieces[t].split_off(j + 1);
+                    pieces[t].extend_from_slice(&rotated[1..]);
+                    pieces[t].extend(tail);
+                    spliced = true;
+                    continue 'splice;
+                }
+            }
+        }
+        break;
+    }
+    if spliced {
+        Some(pieces)
+    } else {
+        None
+    }
+}
+
+fn sort_and_join(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
     if ways.is_empty() {
         return (Vec::new(), ParseStatus::Broken);
     }
@@ -275,23 +324,562 @@ fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, Parse
             return (resorted_passed, ParseStatus::Sorted);
         }
     }
-    let joined = join_ways(&passed, tolerance);
-    if joined.len() == 1 {
-        return (joined, ParseStatus::Joined);
+    // a loop listed apart from the route (it is entered from the middle of the
+    // chain, so no sort can put it in place): splice it in and start over. Its
+    // ways may only close into a loop once sorted
+    let mut spliced = None;
+    for pieces in [&passed, &sorted_passed] {
+        if let Some(pieces) = splice_loops(pieces) {
+            let (f_ways, f_status) = sort_and_join(&pieces, tolerance);
+            if f_status != ParseStatus::Broken {
+                let f_status = ParseStatus::Sorted.combine(f_status);
+                if f_status == ParseStatus::Sorted {
+                    return (f_ways, f_status);
+                }
+                spliced = Some((f_ways, f_status));
+                break;
+            }
+        }
     }
     // join the original sort first so a route that joined before keeps joining,
     // then the resort as a last resort
-    let joined_sorted = join_ways(&sorted, tolerance);
-    if joined_sorted.len() == 1 {
-        return (joined_sorted, ParseStatus::JoinedSorted);
-    }
+    let mut joins = vec![
+        (&passed, ParseStatus::Joined),
+        (&sorted, ParseStatus::JoinedSorted),
+    ];
     if let Some(resorted) = &resorted {
-        let joined_resorted = join_ways(resorted, tolerance);
+        joins.push((resorted, ParseStatus::JoinedSorted));
+    }
+    let joined = joins
+        .into_iter()
+        .map(|(w, status)| (join_ways(w, tolerance), status))
+        .find(|(j, _)| j.len() == 1);
+    // both jump over gaps: keep the shorter line, i.e. the shorter jumps
+    let length = |ways: &[Vec<Node>]| -> f64 { ways.iter().map(|w| way_length(w)).sum() };
+    match (spliced, joined) {
+        (Some(s), Some(j)) if length(&s.0) < length(&j.0) => s,
+        (_, Some(j)) => j,
+        (Some(s), None) => s,
+        (None, None) => (Vec::new(), ParseStatus::Broken),
+    }
+}
+
+fn sort_from_any_start(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
+    let (f_ways, f_status) = sort_and_join(ways, tolerance);
+    if f_status != ParseStatus::Broken || ways.is_empty() {
+        return (f_ways, f_status);
+    }
+    // the greedy walk can also strand pieces from those starts (a spur, a gap
+    // reached too early): try it from every piece
+    let passed = first_pass(ways);
+    for start in 1..passed.len() {
+        let resorted = sort_ways(&passed, start);
+        let resorted_passed = first_pass(&resorted);
+        if resorted_passed.len() == 1 {
+            return (resorted_passed, ParseStatus::Sorted);
+        }
+        let joined_resorted = join_ways(&resorted, tolerance);
         if joined_resorted.len() == 1 {
             return (joined_resorted, ParseStatus::JoinedSorted);
         }
     }
     (Vec::new(), ParseStatus::Broken)
+}
+
+/// most pieces `best_order` takes: it looks at `2^n` sets of pieces
+const BEST_ORDER_PIECES: usize = 12;
+
+/// the line through all the `pieces`, each one forwards or backwards, with the
+/// shortest total gap between consecutive pieces and every gap under
+/// `tolerance` metres. `None` when there is no such line or too many pieces
+fn best_order(pieces: &[Vec<Node>], tolerance: f64) -> Option<(Vec<Node>, ParseStatus)> {
+    let n = pieces.len();
+    if n > BEST_ORDER_PIECES {
+        return None;
+    }
+    // state s = 2 * piece + (1 when it is walked backwards)
+    let first = |s: usize| {
+        if s & 1 == 0 {
+            &pieces[s / 2][0]
+        } else {
+            pieces[s / 2].last().unwrap()
+        }
+    };
+    let last = |s: usize| first(s ^ 1);
+    // best[set][s]: shortest total gap of a line through the pieces of `set`
+    // ending with s, and the state before s on that line
+    let mut best = vec![vec![(f64::INFINITY, usize::MAX); 2 * n]; 1 << n];
+    for s in 0..2 * n {
+        best[1 << (s / 2)][s].0 = 0.0;
+    }
+    for set in 1..1usize << n {
+        for s in 0..2 * n {
+            let gaps = best[set][s].0;
+            if gaps.is_infinite() {
+                continue;
+            }
+            for t in (0..2 * n).filter(|t| set & (1 << (t / 2)) == 0) {
+                let gap = dist_haversine(last(s), first(t));
+                let next = &mut best[set | (1 << (t / 2))][t];
+                if gap < tolerance && gaps + gap < next.0 {
+                    *next = (gaps + gap, s);
+                }
+            }
+        }
+    }
+    let mut set = (1usize << n) - 1;
+    let mut s = (0..2 * n).min_by(|a, b| best[set][*a].0.total_cmp(&best[set][*b].0))?;
+    if best[set][s].0.is_infinite() {
+        return None;
+    }
+    let status = match best[set][s].0 > 0.0 {
+        true => ParseStatus::JoinedSorted,
+        false => ParseStatus::Sorted,
+    };
+    let mut order = vec![s];
+    while best[set][s].1 != usize::MAX {
+        let before = best[set][s].1;
+        set &= !(1 << (s / 2));
+        s = before;
+        order.push(s);
+    }
+    let mut line: Vec<Node> = Vec::new();
+    for s in order.into_iter().rev() {
+        let mut piece = pieces[s / 2].clone();
+        if s % 2 == 1 {
+            piece.reverse();
+        }
+        let skip = usize::from(line.last() == piece.first());
+        line.extend(piece.into_iter().skip(skip));
+    }
+    Some((line, status))
+}
+
+fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
+    let (f_ways, f_status) = flatten_all_ways(ways, tolerance);
+    if f_status != ParseStatus::Broken {
+        return (f_ways, f_status);
+    }
+    // one small way too many (a link at a junction, a leftover of an old
+    // itinerary) is enough to leave a route with no single line through it
+    for (removed, status) in removable(ways) {
+        let rest: Vec<Vec<Node>> = (0..ways.len())
+            .filter(|i| !removed.contains(i))
+            .map(|i| ways[i].clone())
+            .collect();
+        let (f_ways, f_status) = flatten_all_ways(&rest, tolerance);
+        if f_status != ParseStatus::Broken {
+            return (f_ways, status);
+        }
+    }
+    // a way listed twice is nearly always a place the route goes through twice,
+    // but it can also be a mistake: try without the repeats
+    for rest in without_duplicates(ways) {
+        let (f_ways, f_status) = flatten_all_ways(&rest, tolerance);
+        if f_status != ParseStatus::Broken {
+            return (f_ways, ParseStatus::DuplicatesRemoved);
+        }
+    }
+    (Vec::new(), ParseStatus::Broken)
+}
+
+/// `ways` with one pass of the ways listed more than once (the same nodes,
+/// in either direction), from the least removed to the most: without the
+/// repeats listed right after the way, then keeping only the first time each
+/// way is listed, then only the last. Nothing when no way is listed twice
+fn without_duplicates(ways: &[Vec<Node>]) -> Vec<Vec<Vec<Node>>> {
+    let same = |a: &Vec<Node>, b: &Vec<Node>| a == b || a.iter().eq(b.iter().rev());
+    let listed_before = |i: usize| ways[..i].iter().any(|w| same(w, &ways[i]));
+    let listed_after = |i: usize| ways[i + 1..].iter().any(|w| same(w, &ways[i]));
+    let keep = |drop: &dyn Fn(usize) -> bool| -> Vec<Vec<Node>> {
+        (0..ways.len())
+            .filter(|&i| !drop(i))
+            .map(|i| ways[i].clone())
+            .collect()
+    };
+    let mut out = vec![
+        keep(&|i| i > 0 && same(&ways[i - 1], &ways[i])),
+        keep(&listed_before),
+        keep(&listed_after),
+    ];
+    out.retain(|rest| rest.len() < ways.len());
+    out.dedup();
+    out
+}
+
+/// share of the length of the ways of a route that can be left out to parse it
+const REMOVABLE_SHARE: f64 = 0.02;
+
+/// what can be left out of `ways` when they do not flatten, shortest first: one
+/// way, or one group of ways sharing no node with the rest (never the longest
+/// group), at most `REMOVABLE_SHARE` of the total length. Each comes with the
+/// status to report: `WayRemoved` for a way that touches other ways,
+/// `GroupRemoved` for a disconnected group (also of one way)
+fn removable(ways: &[Vec<Node>]) -> Vec<(Vec<usize>, ParseStatus)> {
+    let lengths: Vec<f64> = ways.iter().map(|w| way_length(w)).collect();
+    let limit = REMOVABLE_SHARE * lengths.iter().sum::<f64>();
+    // group[i]: smallest index of a way connected to way i through shared nodes
+    let mut group: Vec<usize> = (0..ways.len()).collect();
+    let mut on_way: HashMap<u64, usize> = HashMap::new();
+    for (i, way) in ways.iter().enumerate() {
+        for node in way {
+            let (a, b) = (group[i], group[*on_way.entry(node.id).or_insert(i)]);
+            if a != b {
+                let (from, to) = (a.max(b), a.min(b));
+                group
+                    .iter_mut()
+                    .filter(|g| **g == from)
+                    .for_each(|g| *g = to);
+            }
+        }
+    }
+    let members = |g: usize| -> Vec<usize> { (0..ways.len()).filter(|&i| group[i] == g).collect() };
+    let length = |idx: &[usize]| -> f64 { idx.iter().map(|&i| lengths[i]).sum() };
+    let mut groups: Vec<Vec<usize>> = (0..ways.len())
+        .filter(|&i| group[i] == i)
+        .map(members)
+        .collect();
+    groups.sort_by(|a, b| length(a).total_cmp(&length(b)));
+    groups.pop();
+    // a way with one node is cut by the extract: how long it is is not known
+    groups.retain(|g| g.iter().all(|&i| ways[i].len() > 1));
+    let mut out: Vec<(Vec<usize>, ParseStatus)> = groups
+        .into_iter()
+        .map(|g| (g, ParseStatus::GroupRemoved))
+        .collect();
+    // a connected way only gets in the way where the route branches (a node on
+    // three or more ways) or as a stub (an end on no other way)
+    let mut uses: HashMap<u64, usize> = HashMap::new();
+    for way in ways {
+        let mut ids: Vec<u64> = way.iter().map(|n| n.id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        for id in ids {
+            *uses.entry(id).or_insert(0) += 1;
+        }
+    }
+    for (i, way) in ways.iter().enumerate() {
+        let stub = uses[&way[0].id] == 1 || uses[&way[way.len() - 1].id] == 1;
+        if way.len() > 1
+            && members(group[i]).len() > 1
+            && (stub || way.iter().any(|n| uses[&n.id] > 2))
+        {
+            out.push((vec![i], ParseStatus::WayRemoved));
+        }
+    }
+    out.retain(|(idx, _)| length(idx) <= limit);
+    out.sort_by(|a, b| length(&a.0).total_cmp(&length(&b.0)));
+    out
+}
+
+/// `flatten_ways` using every way
+fn flatten_all_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
+    let (f_ways, f_status) = sort_from_any_start(ways, tolerance);
+    if f_status != ParseStatus::Broken {
+        return (f_ways, f_status);
+    }
+    // a dead-end street the route goes into and back out of is often listed once
+    for spurred in out_and_back_spurs(ways) {
+        let pieces = first_pass(&spurred);
+        let pieces = splice_loops(&pieces).unwrap_or(pieces);
+        let (f_ways, f_status) = sort_from_any_start(&pieces, tolerance);
+        if f_status != ParseStatus::Broken {
+            return (f_ways, ParseStatus::Sorted.combine(f_status));
+        }
+    }
+    // every sort takes the nearest piece at each step, which can leave a piece
+    // behind that no later step can reach: look at every order of the pieces
+    if ways.is_empty() {
+        return (Vec::new(), ParseStatus::Broken);
+    }
+    let pieces = first_pass(&sort_ways(&first_pass(ways), 0));
+    match best_order(&pieces, tolerance) {
+        Some((line, status)) => (vec![line], status),
+        None => (Vec::new(), ParseStatus::Broken),
+    }
+}
+
+/// candidate rewrites of `ways` where dead-end spurs listed once (a chain of ways
+/// from a node no other way touches back to a junction, possibly the middle of a
+/// way) become loops that drive to the dead end and back from the junction. All
+/// but at most two spurs (the ends of the route) are turned around, and only
+/// when that leaves at most two nodes with an odd number of passes, so the ways
+/// can form a single line
+fn out_and_back_spurs(ways: &[Vec<Node>]) -> Vec<Vec<Vec<Node>>> {
+    let ids = |nodes: &[Node]| -> Vec<u64> {
+        let fwd: Vec<u64> = nodes.iter().map(|n| n.id).collect();
+        let rev: Vec<u64> = fwd.iter().rev().cloned().collect();
+        fwd.min(rev)
+    };
+    // number of distinct ways each node is on, and how often each way is listed
+    let mut listed: HashMap<Vec<u64>, usize> = HashMap::new();
+    for w in ways {
+        *listed.entry(ids(w)).or_insert(0) += 1;
+    }
+    let mut on_ways: HashMap<u64, usize> = HashMap::new();
+    for key in listed.keys() {
+        let mut seen: Vec<u64> = key.clone();
+        seen.sort_unstable();
+        seen.dedup();
+        for id in seen {
+            *on_ways.entry(id).or_insert(0) += 1;
+        }
+    }
+    // cut the ways into segments between junctions: (way, first node, last node)
+    let mut segments: Vec<(usize, usize, usize)> = Vec::new();
+    for (i, w) in ways.iter().enumerate() {
+        let cuts: Vec<usize> = (0..w.len())
+            .filter(|&k| {
+                k == 0
+                    || k == w.len() - 1
+                    || on_ways[&w[k].id] > 1
+                    || w.iter().filter(|m| m.id == w[k].id).count() > 1
+            })
+            .collect();
+        segments.extend(cuts.windows(2).map(|c| (i, c[0], c[1])));
+    }
+    let seg_key = |&(i, a, b): &(usize, usize, usize)| ids(&ways[i][a..=b]);
+    let mut passes: HashMap<u64, usize> = HashMap::new();
+    let mut distinct: HashMap<Vec<u64>, (usize, usize, usize)> = HashMap::new();
+    for seg in &segments {
+        let (i, a, b) = *seg;
+        *passes.entry(ways[i][a].id).or_insert(0) += 1;
+        *passes.entry(ways[i][b].id).or_insert(0) += 1;
+        distinct.entry(seg_key(seg)).or_insert(*seg);
+    }
+    let mut at: HashMap<u64, Vec<(usize, usize, usize)>> = HashMap::new();
+    let mut distinct: Vec<(usize, usize, usize)> = distinct.into_values().collect();
+    distinct.sort_unstable();
+    for &(i, a, b) in &distinct {
+        at.entry(ways[i][a].id).or_default().push((i, a, b));
+        at.entry(ways[i][b].id).or_default().push((i, a, b));
+    }
+    let mut listed_segs: HashMap<Vec<u64>, usize> = HashMap::new();
+    for seg in &segments {
+        *listed_segs.entry(seg_key(seg)).or_insert(0) += 1;
+    }
+    type Seg = (usize, usize, usize);
+    let other = |&(i, a, b): &Seg, node: u64| {
+        if ways[i][a].id == node {
+            ways[i][b].id
+        } else {
+            ways[i][a].id
+        }
+    };
+    let seg_length = |&(i, a, b): &Seg| -> f64 {
+        ways[i][a..=b]
+            .windows(2)
+            .map(|w| dist_haversine(&w[0], &w[1]))
+            .sum()
+    };
+    // nodes reachable from `start` without the segments of `path`, and their length
+    let side = |start: u64, path: &[Seg]| -> (Vec<u64>, f64) {
+        let mut nodes = vec![start];
+        let mut seen: std::collections::HashSet<Seg> = std::collections::HashSet::new();
+        let mut stack = vec![start];
+        while let Some(node) = stack.pop() {
+            for seg in &at[&node] {
+                if path.contains(seg) || !seen.insert(*seg) {
+                    continue;
+                }
+                let next = other(seg, node);
+                if !nodes.contains(&next) {
+                    nodes.push(next);
+                    stack.push(next);
+                }
+            }
+        }
+        (nodes, seen.iter().map(seg_length).sum())
+    };
+    // chains of segments listed once, through nodes on no other segment, that are
+    // the only way to a dead end (a street the route ends in) or to a part of the
+    // route with no dead end (a loop at the end of a stem): spurs to turn around
+    let mut spurs: Vec<(u64, u64, Vec<Seg>, bool)> = Vec::new();
+    // the first and last ways listed are where the route starts and ends: a spur
+    // with one of them on it, or past its dead end in a turnaround listed there
+    // and back, is an end of the route
+    let route_end = |dead: &[u64], path: &[Seg]| {
+        let last = ways.len() - 1;
+        path.iter().any(|s| s.0 == 0 || s.0 == last)
+            || [&ways[0], &ways[last]]
+                .iter()
+                .any(|w| listed[&ids(w)] > 1 && w.iter().any(|m| dead.contains(&m.id)))
+    };
+    let mut chained: Vec<Seg> = Vec::new();
+    for &seg in &distinct {
+        let (i, a, b) = seg;
+        if chained.contains(&seg) || listed_segs[&seg_key(&seg)] > 1 || ways[i][a] == ways[i][b] {
+            continue;
+        }
+        let mut path = vec![seg];
+        let mut ends = [ways[i][a].id, ways[i][b].id];
+        for end in 0..2 {
+            while at[&ends[end]].len() == 2 {
+                let next = match at[&ends[end]].iter().find(|s| !path.contains(*s)) {
+                    Some(&next) if listed_segs[&seg_key(&next)] == 1 => next,
+                    _ => break,
+                };
+                ends[end] = other(&next, ends[end]);
+                if end == 0 {
+                    path.insert(0, next);
+                } else {
+                    path.push(next);
+                }
+            }
+        }
+        chained.extend_from_slice(&path);
+        let [u, v] = ends;
+        let (side_u, length_u) = side(u, &path);
+        if u == v || side_u.contains(&v) {
+            continue;
+        }
+        let (side_v, length_v) = side(v, &path);
+        let dead_end = |nodes: &[u64]| {
+            // a tip listed there and back is a turnaround, not where the route ends
+            let leaves = nodes
+                .iter()
+                .filter(|n| at[*n].len() == 1 && passes[*n] % 2 == 1)
+                .count();
+            leaves == 0 || (nodes.len() == 1 && leaves == 1)
+        };
+        let (dead_u, dead_v) = (dead_end(&side_u), dead_end(&side_v));
+        if side_u.len() == 1 && side_v.len() == 1 {
+            continue;
+        }
+        if dead_u && (!dead_v || length_u <= length_v) {
+            let end = route_end(&side_u, &path);
+            spurs.push((u, v, path, end));
+        } else if dead_v {
+            path.reverse();
+            let end = route_end(&side_v, &path);
+            spurs.push((v, u, path, end));
+        }
+    }
+    let mut odd_all: Vec<u64> = passes
+        .iter()
+        .filter(|(_, &p)| p % 2 == 1)
+        .map(|(&id, _)| id)
+        .collect();
+    for (leaf, junction, _, _) in &spurs {
+        for id in [leaf, junction] {
+            match odd_all.iter().position(|o| o == id) {
+                Some(p) => {
+                    odd_all.remove(p);
+                }
+                None => odd_all.push(*id),
+            }
+        }
+    }
+    let odd_count = |kept: &[usize]| {
+        let mut odd = odd_all.clone();
+        for &k in kept {
+            for id in [spurs[k].0, spurs[k].1] {
+                match odd.iter().position(|o| *o == id) {
+                    Some(p) => {
+                        odd.remove(p);
+                    }
+                    None => odd.push(id),
+                }
+            }
+        }
+        odd.len()
+    };
+    let n = spurs.len();
+    let spur_length = |k: usize| -> f64 {
+        spurs[k]
+            .2
+            .iter()
+            .flat_map(|&(i, a, b)| ways[i][a..=b].windows(2))
+            .map(|w| dist_haversine(&w[0], &w[1]))
+            .sum()
+    };
+    let lengths: Vec<f64> = (0..n).map(spur_length).collect();
+    // drive back as little as possible: keep the longest spurs as the ends
+    let mut kept_sets: Vec<(f64, Vec<usize>)> = std::iter::once(vec![])
+        .chain((0..n).map(|a| vec![a]))
+        .chain((0..n).flat_map(|a| (a + 1..n).map(move |b| vec![a, b])))
+        .filter(|kept| n > 0 && odd_count(kept) <= 2)
+        .filter(|kept| (0..n).all(|k| kept.contains(&k) || !spurs[k].3))
+        .map(|kept| {
+            let turned = (0..n)
+                .filter(|k| !kept.contains(k))
+                .map(|k| lengths[k])
+                .sum();
+            (turned, kept)
+        })
+        .collect();
+    // driving back over more than a quarter of the route is more likely extra ways
+    let route_length: f64 = distinct.iter().map(seg_length).sum();
+    kept_sets.retain(|(turned, _)| *turned <= route_length / 4.0);
+    kept_sets.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut rewrites = Vec::new();
+    for (_, kept) in kept_sets {
+        let turned: Vec<usize> = (0..n).filter(|k| !kept.contains(k)).collect();
+        let mut dropped: Vec<(usize, usize, usize)> = Vec::new();
+        let mut loops = Vec::new();
+        for &k in &turned {
+            let (leaf, junction, path, _) = &spurs[k];
+            // nodes from the dead end to the junction, then back
+            let mut out: Vec<Node> = Vec::new();
+            let mut node = *leaf;
+            for &(i, a, b) in path {
+                let mut seg = ways[i][a..=b].to_vec();
+                if seg[0].id != node {
+                    seg.reverse();
+                }
+                node = seg[seg.len() - 1].id;
+                out.extend(
+                    if out.is_empty() { &seg[..] } else { &seg[1..] }
+                        .iter()
+                        .cloned(),
+                );
+                dropped.push((i, a, b));
+            }
+            let mut ring: Vec<Node> = out.iter().rev().cloned().collect();
+            ring.extend_from_slice(&out[1..]);
+            loops.push((*path.iter().min().unwrap(), *junction, ring));
+        }
+        // spurs from one junction are driven one after the other, in listed order
+        loops.sort_by_key(|l| l.0);
+        let mut merged: Vec<(Seg, u64, Vec<Node>)> = Vec::new();
+        for (key, junction, ring) in loops {
+            match merged.iter_mut().find(|m| m.1 == junction) {
+                Some(m) => m.2.extend_from_slice(&ring[1..]),
+                None => merged.push((key, junction, ring)),
+            }
+        }
+        let mut rewritten: Vec<Vec<Node>> = Vec::new();
+        for (i, w) in ways.iter().enumerate() {
+            if w.len() < 2 {
+                rewritten.push(w.clone());
+                continue;
+            }
+            let mut part: Vec<Node> = Vec::new();
+            for &(_, a, b) in segments.iter().filter(|s| s.0 == i) {
+                if dropped.contains(&(i, a, b)) {
+                    if part.len() > 1 {
+                        rewritten.push(std::mem::take(&mut part));
+                    }
+                    part.clear();
+                    // in the place of the spur's first way, to keep the listed order
+                    if let Some((_, _, ring)) = merged.iter().find(|l| l.0 == (i, a, b)) {
+                        rewritten.push(ring.clone());
+                    }
+                } else {
+                    let from = if part.is_empty() { a } else { a + 1 };
+                    part.extend_from_slice(&w[from..=b]);
+                }
+            }
+            if part.len() > 1 {
+                rewritten.push(part);
+            }
+        }
+        if rewritten.is_empty() {
+            continue;
+        }
+        rewrites.push(rewritten);
+    }
+    rewrites
 }
 
 /// close every linestring in `f_ways` when `closed` is requested and the flatten
@@ -537,6 +1125,18 @@ impl Way {
 /// PTv2 route ways carry no role, PTv1 used `forward`/`backward`, and
 /// `hail_and_ride` marks a stretch of the itinerary; `platform*`/`stop*` way members
 /// (platform areas or lines beside the road, stop ways) are not travelled
+/// `route=*` values that run on rails, where `oneway` is not looked at
+const RAIL_ROUTES: [&str; 8] = [
+    "tram",
+    "train",
+    "light_rail",
+    "subway",
+    "monorail",
+    "railway",
+    "funicular",
+    "narrow_gauge",
+];
+
 pub fn is_itinerary_role(role: &str) -> bool {
     matches!(role, "" | "forward" | "backward" | "hail_and_ride")
 }
@@ -559,10 +1159,70 @@ impl Relation {
             .map(|w| w.nodes.clone())
             .filter(|nodes| !nodes.is_empty())
             .collect();
-        let (f_ways, f_status) = flatten_ways(&ways, tolerance);
+        let (mut f_ways, f_status) = flatten_ways(&ways, tolerance);
+        self.orient_by_oneway(&mut f_ways);
 
         // check and close if needed
         close_if_needed(f_ways, f_status, tolerance, closed)
+    }
+
+    /// reverse the flattened line when more of its one-way length is travelled
+    /// against the `oneway` of the ways than along it: the sorts keep the listed
+    /// direction, or pick one arbitrarily, and the streets tell which way the
+    /// vehicle really goes. Rail routes are left as they are, like in the fixer
+    fn orient_by_oneway(&self, f_ways: &mut Vec<Vec<Node>>) {
+        let route = self.tags.get("route").map(String::as_str).unwrap_or("");
+        if RAIL_ROUTES.contains(&route) {
+            return;
+        }
+        // legal steps (from node id, to node id) of the one-way itinerary ways
+        let mut legal = HashSet::new();
+        for way in self.ways.iter().filter(|w| is_itinerary_role(&w.role)) {
+            let tag = |k: &str| way.tags.get(k).map(String::as_str);
+            let roundabout = matches!(tag("junction"), Some("roundabout" | "circular"));
+            let oneway = tag("oneway:bus")
+                .or(tag("oneway:psv"))
+                .or(tag("oneway"))
+                .unwrap_or(if roundabout { "yes" } else { "no" });
+            let forward = match oneway {
+                "yes" | "true" | "1" => true,
+                "-1" | "reverse" => false,
+                _ => continue,
+            };
+            // a contraflow bus lane lets the bus travel a one-way street both ways
+            let back = if forward { "backward" } else { "forward" };
+            let allowed = |k: String| matches!(tag(&k), Some("yes" | "designated"));
+            let lane = |k: String| tag(&k).is_some_and(|v| v != "0");
+            let contraflow = way
+                .tags
+                .iter()
+                .any(|(k, v)| k.starts_with("busway") && v.starts_with("opposite"))
+                || ["bus", "psv"]
+                    .iter()
+                    .any(|m| allowed(format!("{m}:{back}")) || lane(format!("lanes:{m}:{back}")));
+            if contraflow && tag("oneway:bus").or(tag("oneway:psv")).is_none() {
+                continue;
+            }
+            for w in way.nodes.windows(2) {
+                if forward {
+                    legal.insert((w[0].id, w[1].id));
+                } else {
+                    legal.insert((w[1].id, w[0].id));
+                }
+            }
+        }
+        let (mut along, mut against) = (0.0, 0.0);
+        for w in f_ways.iter().flat_map(|line| line.windows(2)) {
+            if legal.contains(&(w[0].id, w[1].id)) {
+                along += dist_haversine(&w[0], &w[1]);
+            } else if legal.contains(&(w[1].id, w[0].id)) {
+                against += dist_haversine(&w[0], &w[1]);
+            }
+        }
+        if against > along {
+            f_ways.reverse();
+            f_ways.iter_mut().for_each(|line| line.reverse());
+        }
     }
 }
 
@@ -1074,6 +1734,153 @@ mod tests {
     }
 
     #[test]
+    fn flatten_ways_splices_a_loop_listed_apart_from_the_route() {
+        // route 1-2-3-4 goes round the loop 2-5-6-2 at node 2 (an interior node of
+        // the chain), but the loop ways are listed after the rest of the route
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+            vec![n(2, 0.0, 1.0), n(5, 1.0, 1.0)],
+            vec![n(5, 1.0, 1.0), n(6, 1.0, 2.0)],
+            vec![n(6, 1.0, 2.0), n(2, 0.0, 1.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        assert_eq!(out.len(), 1);
+        assert_eq!(ids(&out[0]), vec![1, 2, 5, 6, 2, 3, 4]);
+    }
+
+    #[test]
+    fn flatten_ways_splices_a_loop_at_the_end_of_an_out_and_back_stem() {
+        // 1-2, stem 2-3 out and back, loop 3-5-6-3 listed last, then 2-4
+        let stem = vec![n(3, 0.0, 2.0), n(2, 0.0, 1.0)];
+        let ways = vec![
+            vec![n(2, 0.0, 1.0), n(1, 0.0, 0.0)],
+            stem.clone(),
+            stem,
+            vec![n(2, 0.0, 1.0), n(4, -1.0, 1.0)],
+            vec![n(5, 1.0, 2.0), n(3, 0.0, 2.0)],
+            vec![n(5, 1.0, 2.0), n(6, 1.0, 3.0)],
+            vec![n(3, 0.0, 2.0), n(6, 1.0, 3.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        assert_eq!(out.len(), 1);
+        assert_eq!(ids(&out[0]), vec![1, 2, 3, 5, 6, 3, 2, 4]);
+    }
+
+    #[test]
+    fn flatten_ways_splices_a_loop_then_joins_a_gap() {
+        // loop listed apart and a 1 m gap between 4 and 7
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 0.001)],
+            vec![n(2, 0.0, 0.001), n(4, 0.0, 0.002)],
+            vec![n(7, 0.0, 0.00201), n(8, 0.0, 0.003)],
+            vec![n(2, 0.0, 0.001), n(5, 0.001, 0.001)],
+            vec![n(5, 0.001, 0.001), n(2, 0.0, 0.001)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::JoinedSorted);
+        assert_eq!(out.len(), 1);
+        assert_eq!(ids(&out[0]), vec![1, 2, 5, 2, 4, 7, 8]);
+    }
+
+    #[test]
+    fn flatten_ways_splices_a_detour_into_a_circular_route() {
+        // circular route 1-2-3-4-1 with the detour loop 2-5-6-2 listed apart:
+        // the route still starts and ends at 1
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 1.0, 1.0)],
+            vec![n(3, 1.0, 1.0), n(4, 1.0, 0.0)],
+            vec![n(4, 1.0, 0.0), n(1, 0.0, 0.0)],
+            vec![n(2, 0.0, 1.0), n(5, -1.0, 1.0)],
+            vec![n(5, -1.0, 1.0), n(6, -1.0, 2.0)],
+            vec![n(6, -1.0, 2.0), n(2, 0.0, 1.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        assert_eq!(out.len(), 1);
+        assert_eq!(ids(&out[0]), vec![1, 2, 5, 6, 2, 3, 4, 1]);
+    }
+
+    #[test]
+    fn flatten_ways_splices_a_detour_with_more_nodes_than_the_circular_route() {
+        // circular route 1-2-3-4-1 and a short detour 2-5-6-7-8-9-2 with more
+        // nodes: the shorter one in metres is the detour
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 1.0, 1.0)],
+            vec![n(3, 1.0, 1.0), n(4, 1.0, 0.0)],
+            vec![n(4, 1.0, 0.0), n(1, 0.0, 0.0)],
+            vec![
+                n(2, 0.0, 1.0),
+                n(5, -0.01, 1.0),
+                n(6, -0.01, 1.01),
+                n(7, -0.01, 1.02),
+                n(8, 0.0, 1.02),
+                n(9, 0.0, 1.01),
+                n(2, 0.0, 1.0),
+            ],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        assert_eq!(out.len(), 1);
+        assert_eq!(ids(&out[0]), vec![1, 2, 5, 6, 7, 8, 9, 2, 3, 4, 1]);
+    }
+
+    #[test]
+    fn splice_loops_keeps_the_order_of_two_loops_at_the_same_node() {
+        let pieces = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![
+                n(2, 0.0, 1.0),
+                n(5, 1.0, 1.0),
+                n(6, 1.0, 2.0),
+                n(2, 0.0, 1.0),
+            ],
+            vec![
+                n(2, 0.0, 1.0),
+                n(7, -1.0, 1.0),
+                n(8, -1.0, 2.0),
+                n(2, 0.0, 1.0),
+            ],
+        ];
+        let out = splice_loops(&pieces).unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(ids(&out[0]), vec![1, 2, 5, 6, 2, 7, 8, 2, 3]);
+    }
+
+    #[test]
+    fn flatten_ways_splices_a_loop_whose_ways_close_only_once_sorted() {
+        // route 1-2-3-4 with the loop 2-5-6-2 at node 2, its ways mixed with the
+        // route's: they only make a closed piece after the proximity sort
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(5, 1.0, 1.0), n(6, 1.0, 2.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+            vec![n(2, 0.0, 1.0), n(5, 1.0, 1.0)],
+            vec![n(6, 1.0, 2.0), n(2, 0.0, 1.0)],
+        ];
+        assert!(splice_loops(&first_pass(&ways)).is_none());
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        assert_eq!(out.len(), 1);
+        assert_eq!(ids(&out[0]), vec![1, 2, 6, 5, 2, 3, 4]);
+    }
+
+    #[test]
+    fn splice_loops_ignores_a_loop_that_touches_nothing() {
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(5, 1.0, 1.0), n(6, 1.0, 2.0), n(5, 1.0, 1.0)],
+        ];
+        assert!(splice_loops(&ways).is_none());
+    }
+
+    #[test]
     fn flatten_ways_still_broken_when_no_chain_exists() {
         // a fork: A-B and C both end at node 2 but D is far away
         let ways = vec![
@@ -1084,6 +1891,250 @@ mod tests {
         let (out, status) = flatten_ways(&ways, 50.0);
         assert_eq!(status, ParseStatus::Broken);
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn flatten_ways_drives_a_dead_end_listed_once_out_and_back() {
+        // 1-2-3-4 with a dead end 2-10 off the middle of the first way
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(2, 0.0, 1.0), n(10, 0.1, 1.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        let ids: Vec<u64> = out[0].iter().map(|n| n.id).collect();
+        assert_eq!(ids, vec![1, 2, 10, 2, 3, 4]);
+    }
+
+    #[test]
+    fn flatten_ways_does_not_turn_around_the_last_way_listed() {
+        // same fork, but the dead end is listed last, so it is where the route ends
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+            vec![n(2, 0.0, 1.0), n(10, 0.1, 1.0)],
+        ];
+        let (_, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Broken);
+    }
+
+    #[test]
+    fn flatten_ways_does_not_drive_back_over_more_than_a_quarter_of_the_route() {
+        // the dead end 2-10 is longer than a quarter of all the ways
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(2, 0.0, 1.0), n(10, 1.5, 1.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+        ];
+        let (_, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Broken);
+    }
+
+    #[test]
+    fn flatten_ways_goes_round_a_loop_at_the_end_of_a_stem_in_one_way_once() {
+        // way 2-20-21-22-23-21: a stem to node 21 and a loop back to it, in one way
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![
+                n(2, 0.0, 1.0),
+                n(20, 0.05, 1.0),
+                n(21, 0.1, 1.0),
+                n(22, 0.1, 1.05),
+                n(23, 0.15, 1.0),
+                n(21, 0.1, 1.0),
+            ],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        let ids: Vec<u64> = out[0].iter().map(|n| n.id).collect();
+        assert_eq!(ids, vec![1, 2, 20, 21, 22, 23, 21, 20, 2, 3]);
+    }
+
+    #[test]
+    fn flatten_ways_drives_a_dead_end_out_and_back_when_only_its_tip_is_listed_twice() {
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(10, 0.05, 1.0)],
+            vec![n(10, 0.05, 1.0), n(11, 0.1, 1.0)],
+            vec![n(11, 0.1, 1.0), n(10, 0.05, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        let ids: Vec<u64> = out[0].iter().map(|n| n.id).collect();
+        assert_eq!(ids, vec![1, 2, 10, 11, 10, 2, 3]);
+    }
+
+    #[test]
+    fn flatten_ways_removes_one_small_way_that_forks_the_route() {
+        // 0.001 degrees of stub at node 3 of a route 4 degrees long. Listed
+        // first, it is taken as an end of the route, which then has three
+        let ways = vec![
+            vec![n(3, 0.0, 2.0), n(30, 0.001, 2.0)],
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+            vec![n(4, 0.0, 3.0), n(5, 0.0, 4.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::WayRemoved);
+        let ids: Vec<u64> = out[0].iter().map(|n| n.id).collect();
+        assert_eq!(ids, vec![1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn flatten_ways_removes_one_small_group_away_from_the_route() {
+        // ways 40-41-42 touch each other but not the route, and are too far to join
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(40, 1.0, 1.0), n(41, 1.0, 1.001)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(41, 1.0, 1.001), n(42, 1.0, 1.002)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::GroupRemoved);
+        let ids: Vec<u64> = out[0].iter().map(|n| n.id).collect();
+        assert_eq!(ids, vec![1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn flatten_ways_does_not_remove_more_than_the_removable_share() {
+        // the stub at node 3 is 0.1 degrees of a route 4.1 degrees long
+        let ways = vec![
+            vec![n(3, 0.0, 2.0), n(30, 0.1, 2.0)],
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+            vec![n(4, 0.0, 3.0), n(5, 0.0, 4.0)],
+        ];
+        let (_, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Broken);
+    }
+
+    #[test]
+    fn best_order_takes_the_order_and_directions_with_the_shortest_gaps() {
+        // 0.001 degrees of longitude are about 111 m
+        let pieces = vec![
+            vec![n(4, 0.0, 0.004), n(3, 0.0, 0.003)],
+            vec![n(7, 0.0, 0.007), n(8, 0.0, 0.008)],
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 0.002)],
+            vec![n(6, 0.0, 0.006), n(5, 0.0, 0.005)],
+        ];
+        let (line, _) = best_order(&pieces, 150.0).unwrap();
+        assert_eq!(ids(&line), vec![1, 2, 3, 4, 5, 6, 7, 8]);
+        // the gap between 2 and 3 is the only one over 100 m
+        assert!(best_order(&pieces, 100.0).is_none());
+    }
+
+    #[test]
+    fn best_order_does_not_repeat_a_node_two_pieces_share() {
+        let pieces = vec![
+            vec![n(2, 0.0, 0.001), n(3, 0.0, 0.002)],
+            vec![n(2, 0.0, 0.001), n(1, 0.0, 0.0)],
+        ];
+        let (line, _) = best_order(&pieces, 150.0).unwrap();
+        assert_eq!(ids(&line), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn without_duplicates_drops_the_repeats_next_to_the_way_then_all_of_them() {
+        let (a, b) = (
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+        );
+        let a_back: Vec<Node> = a.iter().rev().cloned().collect();
+        let ways = vec![a.clone(), a_back.clone(), b.clone(), a.clone()];
+        assert_eq!(
+            without_duplicates(&ways),
+            vec![
+                vec![a.clone(), b.clone(), a.clone()],
+                vec![a.clone(), b.clone()],
+                vec![b.clone(), a.clone()],
+            ]
+        );
+        assert!(without_duplicates(&[a, b]).is_empty());
+    }
+
+    #[test]
+    fn flatten_ways_removes_duplicates_when_nothing_else_gives_a_line() {
+        // 2-3 is listed again at the end, where it is one end too many
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+            vec![n(4, 0.0, 3.0), n(5, 0.0, 4.0)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::DuplicatesRemoved);
+        let ids: Vec<u64> = out[0].iter().map(|n| n.id).collect();
+        assert_eq!(ids, vec![1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn flatten_ways_does_not_remove_a_way_cut_by_the_extract() {
+        // the one-node way at node 3 is all the extract has of a third way there
+        let ways = vec![
+            vec![n(3, 0.0, 2.0)],
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+        ];
+        let (_, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Broken);
+    }
+
+    #[test]
+    fn flatten_ways_keeps_a_one_node_way_when_driving_a_dead_end_out_and_back() {
+        // the one-node way (a way clipped by the extract) is too far to join
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(2, 0.0, 1.0), n(10, 0.1, 1.0)],
+            vec![n(50, 0.0, 10.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+        ];
+        let (_, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Broken);
+    }
+
+    #[test]
+    fn flatten_ways_does_not_turn_around_the_road_from_a_listed_out_and_back_start() {
+        // starts 1-5-1 (listed twice), then 1-2, a dead end 2-10 and 2-3; the road
+        // 1-2 is shorter than the dead end but leads to where the route starts
+        let ways = vec![
+            vec![n(5, 0.0, -0.1), n(1, 0.0, 0.0)],
+            vec![n(1, 0.0, 0.0), n(5, 0.0, -0.1)],
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 0.2)],
+            vec![n(2, 0.0, 0.2), n(10, 0.3, 0.2)],
+            vec![n(2, 0.0, 0.2), n(3, 0.0, 1.2)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        let mut ids: Vec<u64> = out[0].iter().map(|n| n.id).collect();
+        if ids[0] == 3 {
+            ids.reverse();
+        }
+        assert_eq!(ids, vec![1, 5, 1, 2, 10, 2, 3]);
+    }
+
+    #[test]
+    fn flatten_ways_drives_dead_ends_from_one_junction_in_listed_order() {
+        // dead ends 2-10 (longer) and 2-11 off the middle of way 1-2-3, with the
+        // way 3-4 listed between them
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(2, 0.0, 1.0), n(10, 0.1, 1.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+            vec![n(2, 0.0, 1.0), n(11, -0.05, 1.0)],
+            vec![n(4, 0.0, 3.0), n(5, 0.0, 4.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 50.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        let ids: Vec<u64> = out[0].iter().map(|n| n.id).collect();
+        assert_eq!(ids, vec![1, 2, 10, 2, 11, 2, 3, 4, 5]);
     }
 
     #[test]
@@ -1114,6 +2165,102 @@ mod tests {
             ways,
             stops: vec![],
         }
+    }
+
+    fn way_tagged(id: u64, tags: &[(&str, &str)], nodes: Vec<Node>) -> Way {
+        let tags = tags.iter().map(|(k, v)| (k.to_string(), v.to_string()));
+        Way {
+            tags: Arc::new(tags.collect()),
+            ..way(id, nodes)
+        }
+    }
+
+    #[test]
+    fn flatten_ways_reverses_a_line_that_goes_against_most_of_its_oneways() {
+        // listed 1-2-3-4, but the 2-1 and 4-3 streets are one-way the other way
+        // and outweigh the short 2-3 one that agrees
+        let rel = relation_with_ways(vec![
+            way_tagged(
+                1,
+                &[("oneway", "yes")],
+                vec![n(2, 0.0, 0.01), n(1, 0.0, 0.0)],
+            ),
+            way_tagged(
+                2,
+                &[("oneway", "yes")],
+                vec![n(2, 0.0, 0.01), n(3, 0.0, 0.011)],
+            ),
+            way_tagged(
+                3,
+                &[("oneway", "-1")],
+                vec![n(3, 0.0, 0.011), n(4, 0.0, 0.02)],
+            ),
+        ]);
+        let (out, status) = rel.flatten_ways(50.0, false);
+        assert_eq!(status, ParseStatus::Ok);
+        assert_eq!(ids(&out[0]), vec![4, 3, 2, 1]);
+    }
+
+    #[test]
+    fn flatten_ways_keeps_a_line_that_follows_most_of_its_oneways() {
+        // only the short middle street is against; a roundabout counts as one-way
+        // and oneway:bus overrides oneway
+        let rel = relation_with_ways(vec![
+            way_tagged(
+                1,
+                &[("junction", "roundabout")],
+                vec![n(1, 0.0, 0.0), n(2, 0.0, 0.01)],
+            ),
+            way_tagged(
+                2,
+                &[("oneway", "-1")],
+                vec![n(2, 0.0, 0.01), n(3, 0.0, 0.011)],
+            ),
+            way_tagged(
+                3,
+                &[("oneway", "-1"), ("oneway:bus", "no")],
+                vec![n(3, 0.0, 0.011), n(4, 0.0, 0.02)],
+            ),
+            // a contraflow bus lane is not one-way for the bus
+            way_tagged(
+                4,
+                &[("oneway", "-1"), ("busway:left", "opposite_lane")],
+                vec![n(4, 0.0, 0.02), n(5, 0.0, 0.04)],
+            ),
+            way_tagged(
+                5,
+                &[("oneway", "-1"), ("lanes:bus:forward", "1")],
+                vec![n(5, 0.0, 0.04), n(6, 0.0, 0.06)],
+            ),
+            // a bus lane with the traffic, or a ban on going back, keeps it one-way
+            way_tagged(
+                6,
+                &[("oneway", "yes"), ("lanes:bus:forward", "1")],
+                vec![n(6, 0.0, 0.06), n(7, 0.0, 0.08)],
+            ),
+            way_tagged(
+                7,
+                &[("oneway", "yes"), ("bus:backward", "no")],
+                vec![n(7, 0.0, 0.08), n(8, 0.0, 0.1)],
+            ),
+        ]);
+        let (out, _) = rel.flatten_ways(50.0, false);
+        assert_eq!(ids(&out[0]), vec![1, 2, 3, 4, 5, 6, 7, 8]);
+    }
+
+    #[test]
+    fn flatten_ways_does_not_reverse_a_rail_route() {
+        let mut rel = relation_with_ways(vec![way_tagged(
+            1,
+            &[("oneway", "-1")],
+            vec![n(2, 0.0, 0.01), n(1, 0.0, 0.0)],
+        )]);
+        rel.tags = Arc::new(HashMap::from([("route".to_string(), "tram".to_string())]));
+        let (out, _) = rel.flatten_ways(50.0, false);
+        assert_eq!(ids(&out[0]), vec![2, 1]);
+        rel.tags = Arc::new(HashMap::from([("route".to_string(), "bus".to_string())]));
+        let (out, _) = rel.flatten_ways(50.0, false);
+        assert_eq!(ids(&out[0]), vec![1, 2]);
     }
 
     fn ring_ids(ring: &[Node]) -> Vec<u64> {

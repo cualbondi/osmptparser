@@ -184,3 +184,52 @@ fn get_public_transports_joins_the_original_sort_before_the_resort() {
     assert_eq!(pts[0].parse_status, ParseStatus::JoinedSorted);
     assert_eq!(pts[0].geometry.len(), 1);
 }
+
+#[test]
+fn get_public_transports_splices_a_loop_listed_apart_from_the_route() {
+    // r16408906 (bus, Neuquén) version 19: the turnaround loop at the end of the
+    // out-and-back stem near the start is listed after the last way, and 3 ways
+    // before the end are missing (a gap within tolerance)
+    let parser = Parser::new_ptv2("tests/r16408906.pbf", 1).unwrap();
+    let pts = parser.get_public_transports(500.0);
+    assert_eq!(pts.len(), 1);
+    assert_eq!(pts[0].id, 16408906);
+    assert_eq!(pts[0].parse_status, ParseStatus::JoinedSorted);
+    assert_eq!(pts[0].geometry.len(), 1);
+}
+
+#[test]
+fn get_public_transports_sorts_from_any_piece_when_the_greedy_walk_strands_some() {
+    // r5317321 (bus, Línea 9A) version 11: nearest-neighbour sorts from the first
+    // way and from the first free endpoint both leave pieces beyond the gap tolerance
+    let parser = Parser::new_ptv2("tests/r5317321.pbf", 1).unwrap();
+    let pts = parser.get_public_transports(500.0);
+    assert_eq!(pts.len(), 1);
+    assert_eq!(pts[0].id, 5317321);
+    assert_eq!(pts[0].parse_status, ParseStatus::JoinedSorted);
+    assert_eq!(pts[0].geometry.len(), 1);
+}
+
+#[test]
+fn get_public_transports_drives_a_stem_listed_once_out_and_back() {
+    // r15671171 (bus, Línea 4) version 13: the stem to the loop at the far end is
+    // listed once, so the route forks where the loop starts
+    let parser = Parser::new_ptv2("tests/r15671171.pbf", 1).unwrap();
+    let pts = parser.get_public_transports(500.0);
+    assert_eq!(pts.len(), 1);
+    assert_eq!(pts[0].id, 15671171);
+    assert_eq!(pts[0].parse_status, ParseStatus::Sorted);
+    assert_eq!(pts[0].geometry.len(), 1);
+}
+
+#[test]
+fn get_public_transports_keeps_the_shorter_jumps_when_splicing_a_loop_still_joins_gaps() {
+    // r5401980 (bus, line 40, Donostia) version 55: its roundabouts splice in,
+    // but the spliced line jumps two 360 m gaps the listed order does not
+    let parser = Parser::new_ptv2("tests/r5401980.pbf", 1).unwrap();
+    let pts = parser.get_public_transports(500.0);
+    assert_eq!(pts.len(), 1);
+    assert_eq!(pts[0].id, 5401980);
+    assert_eq!(pts[0].parse_status, ParseStatus::Joined);
+    assert_eq!(pts[0].geometry.len(), 1);
+}

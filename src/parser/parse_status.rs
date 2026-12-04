@@ -10,6 +10,15 @@ pub enum ParseStatus {
     Joined,
     /// Ways had to be both reordered and joined across gaps.
     JoinedSorted,
+    /// One small way connected to the route had to be left out to get a single
+    /// linestring (the rest may also have been reordered and joined across gaps).
+    WayRemoved,
+    /// One small group of ways disconnected from the rest of the route had to be
+    /// left out (the rest may also have been reordered and joined across gaps).
+    GroupRemoved,
+    /// Ways listed more than once had to be left with one pass (the rest may
+    /// also have been reordered and joined across gaps).
+    DuplicatesRemoved,
     /// Could not be assembled into a single linestring.
     Broken,
 }
@@ -22,6 +31,9 @@ impl ParseStatus {
             ParseStatus::Sorted => 101,
             ParseStatus::Joined => 102,
             ParseStatus::JoinedSorted => 103,
+            ParseStatus::WayRemoved => 104,
+            ParseStatus::GroupRemoved => 105,
+            ParseStatus::DuplicatesRemoved => 106,
             ParseStatus::Broken => 501,
         }
     }
@@ -33,6 +45,9 @@ impl ParseStatus {
             ParseStatus::Sorted => "Sorted",
             ParseStatus::Joined => "Joined",
             ParseStatus::JoinedSorted => "Joined Sorted",
+            ParseStatus::WayRemoved => "Way Removed",
+            ParseStatus::GroupRemoved => "Group Removed",
+            ParseStatus::DuplicatesRemoved => "Duplicates Removed",
             ParseStatus::Broken => "Broken",
         }
     }
@@ -53,6 +68,16 @@ impl ParseStatus {
     pub fn combine(self, other: ParseStatus) -> ParseStatus {
         if self == ParseStatus::Broken || other == ParseStatus::Broken {
             return ParseStatus::Broken;
+        }
+        // leaving ways out says more than how the rest was put together
+        for removed in [
+            ParseStatus::DuplicatesRemoved,
+            ParseStatus::GroupRemoved,
+            ParseStatus::WayRemoved,
+        ] {
+            if self == removed || other == removed {
+                return removed;
+            }
         }
         match (
             self.sorted() || other.sorted(),
@@ -97,6 +122,18 @@ mod tests {
         assert_eq!(
             ParseStatus::Broken.combine(ParseStatus::Ok),
             ParseStatus::Broken
+        );
+    }
+
+    #[test]
+    fn combine_keeps_a_removal_over_sorted_and_joined() {
+        assert_eq!(
+            ParseStatus::WayRemoved.combine(ParseStatus::JoinedSorted),
+            ParseStatus::WayRemoved
+        );
+        assert_eq!(
+            ParseStatus::Joined.combine(ParseStatus::GroupRemoved),
+            ParseStatus::GroupRemoved
         );
     }
 
