@@ -16,6 +16,9 @@ pub enum ParseStatus {
     /// One small group of ways disconnected from the rest of the route had to be
     /// left out (the rest may also have been reordered and joined across gaps).
     GroupRemoved,
+    /// Ways listed more than once had to be left with one pass (the rest may
+    /// also have been reordered and joined across gaps).
+    DuplicatesRemoved,
     /// Could not be assembled into a single linestring.
     Broken,
 }
@@ -30,6 +33,7 @@ impl ParseStatus {
             ParseStatus::JoinedSorted => 103,
             ParseStatus::WayRemoved => 104,
             ParseStatus::GroupRemoved => 105,
+            ParseStatus::DuplicatesRemoved => 106,
             ParseStatus::Broken => 501,
         }
     }
@@ -43,6 +47,7 @@ impl ParseStatus {
             ParseStatus::JoinedSorted => "Joined Sorted",
             ParseStatus::WayRemoved => "Way Removed",
             ParseStatus::GroupRemoved => "Group Removed",
+            ParseStatus::DuplicatesRemoved => "Duplicates Removed",
             ParseStatus::Broken => "Broken",
         }
     }
@@ -65,7 +70,11 @@ impl ParseStatus {
             return ParseStatus::Broken;
         }
         // leaving ways out says more than how the rest was put together
-        for removed in [ParseStatus::GroupRemoved, ParseStatus::WayRemoved] {
+        for removed in [
+            ParseStatus::DuplicatesRemoved,
+            ParseStatus::GroupRemoved,
+            ParseStatus::WayRemoved,
+        ] {
             if self == removed || other == removed {
                 return removed;
             }
