@@ -984,9 +984,24 @@ impl Relation {
         for way in self.ways.iter().filter(|w| is_itinerary_role(&w.role)) {
             let tag = |k: &str| way.tags.get(k).map(String::as_str);
             let roundabout = matches!(tag("junction"), Some("roundabout" | "circular"));
+            // a contraflow bus lane lets the bus travel a one-way street both ways
+            let contraflow = way.tags.iter().any(|(k, v)| {
+                (k.starts_with("busway") && v.starts_with("opposite"))
+                    || matches!(
+                        k.as_str(),
+                        "lanes:bus:backward"
+                            | "lanes:psv:backward"
+                            | "bus:backward"
+                            | "psv:backward"
+                    )
+            });
             let oneway = tag("oneway:bus")
                 .or(tag("oneway:psv"))
-                .or(tag("oneway"))
+                .or(if contraflow {
+                    Some("no")
+                } else {
+                    tag("oneway")
+                })
                 .unwrap_or(if roundabout { "yes" } else { "no" });
             for w in way.nodes.windows(2) {
                 match oneway {
@@ -1886,9 +1901,15 @@ mod tests {
                 &[("oneway", "-1"), ("oneway:bus", "no")],
                 vec![n(3, 0.0, 0.011), n(4, 0.0, 0.02)],
             ),
+            // a contraflow bus lane is not one-way for the bus
+            way_tagged(
+                4,
+                &[("oneway", "-1"), ("busway:left", "opposite_lane")],
+                vec![n(4, 0.0, 0.02), n(5, 0.0, 0.04)],
+            ),
         ]);
         let (out, _) = rel.flatten_ways(50.0, false);
-        assert_eq!(ids(&out[0]), vec![1, 2, 3, 4]);
+        assert_eq!(ids(&out[0]), vec![1, 2, 3, 4, 5]);
     }
 
     #[test]
