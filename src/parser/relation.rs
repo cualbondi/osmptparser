@@ -1,5 +1,5 @@
 use serde_json::json;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::parse_status::ParseStatus;
@@ -929,6 +929,18 @@ impl Way {
 /// PTv2 route ways carry no role, PTv1 used `forward`/`backward`, and
 /// `hail_and_ride` marks a stretch of the itinerary; `platform*`/`stop*` way members
 /// (platform areas or lines beside the road, stop ways) are not travelled
+/// `route=*` values that run on rails, where `oneway` is not looked at
+const RAIL_ROUTES: [&str; 8] = [
+    "tram",
+    "train",
+    "light_rail",
+    "subway",
+    "monorail",
+    "railway",
+    "funicular",
+    "narrow_gauge",
+];
+
 pub fn is_itinerary_role(role: &str) -> bool {
     matches!(role, "" | "forward" | "backward" | "hail_and_ride")
 }
@@ -951,10 +963,51 @@ impl Relation {
             .map(|w| w.nodes.clone())
             .filter(|nodes| !nodes.is_empty())
             .collect();
-        let (f_ways, f_status) = flatten_ways(&ways, tolerance);
+        let (mut f_ways, f_status) = flatten_ways(&ways, tolerance);
+        self.orient_by_oneway(&mut f_ways);
 
         // check and close if needed
         close_if_needed(f_ways, f_status, tolerance, closed)
+    }
+
+    /// reverse the flattened line when more of its one-way length is travelled
+    /// against the `oneway` of the ways than along it: the sorts keep the listed
+    /// direction, or pick one arbitrarily, and the streets tell which way the
+    /// vehicle really goes. Rail routes are left as they are, like in the fixer
+    fn orient_by_oneway(&self, f_ways: &mut Vec<Vec<Node>>) {
+        let route = self.tags.get("route").map(String::as_str).unwrap_or("");
+        if RAIL_ROUTES.contains(&route) {
+            return;
+        }
+        // legal steps (from node id, to node id) of the one-way itinerary ways
+        let mut legal = HashSet::new();
+        for way in self.ways.iter().filter(|w| is_itinerary_role(&w.role)) {
+            let tag = |k: &str| way.tags.get(k).map(String::as_str);
+            let roundabout = matches!(tag("junction"), Some("roundabout" | "circular"));
+            let oneway = tag("oneway:bus")
+                .or(tag("oneway:psv"))
+                .or(tag("oneway"))
+                .unwrap_or(if roundabout { "yes" } else { "no" });
+            for w in way.nodes.windows(2) {
+                match oneway {
+                    "yes" | "true" | "1" => legal.insert((w[0].id, w[1].id)),
+                    "-1" | "reverse" => legal.insert((w[1].id, w[0].id)),
+                    _ => break,
+                };
+            }
+        }
+        let (mut along, mut against) = (0.0, 0.0);
+        for w in f_ways.iter().flat_map(|line| line.windows(2)) {
+            if legal.contains(&(w[0].id, w[1].id)) {
+                along += dist_haversine(&w[0], &w[1]);
+            } else if legal.contains(&(w[1].id, w[0].id)) {
+                against += dist_haversine(&w[0], &w[1]);
+            }
+        }
+        if against > along {
+            f_ways.reverse();
+            f_ways.iter_mut().for_each(|line| line.reverse());
+        }
     }
 }
 
@@ -1777,6 +1830,80 @@ mod tests {
             ways,
             stops: vec![],
         }
+    }
+
+    fn way_tagged(id: u64, tags: &[(&str, &str)], nodes: Vec<Node>) -> Way {
+        let tags = tags.iter().map(|(k, v)| (k.to_string(), v.to_string()));
+        Way {
+            tags: Arc::new(tags.collect()),
+            ..way(id, nodes)
+        }
+    }
+
+    #[test]
+    fn flatten_ways_reverses_a_line_that_goes_against_most_of_its_oneways() {
+        // listed 1-2-3-4, but the 2-1 and 4-3 streets are one-way the other way
+        // and outweigh the short 2-3 one that agrees
+        let rel = relation_with_ways(vec![
+            way_tagged(
+                1,
+                &[("oneway", "yes")],
+                vec![n(2, 0.0, 0.01), n(1, 0.0, 0.0)],
+            ),
+            way_tagged(
+                2,
+                &[("oneway", "yes")],
+                vec![n(2, 0.0, 0.01), n(3, 0.0, 0.011)],
+            ),
+            way_tagged(
+                3,
+                &[("oneway", "-1")],
+                vec![n(3, 0.0, 0.011), n(4, 0.0, 0.02)],
+            ),
+        ]);
+        let (out, status) = rel.flatten_ways(50.0, false);
+        assert_eq!(status, ParseStatus::Ok);
+        assert_eq!(ids(&out[0]), vec![4, 3, 2, 1]);
+    }
+
+    #[test]
+    fn flatten_ways_keeps_a_line_that_follows_most_of_its_oneways() {
+        // only the short middle street is against; a roundabout counts as one-way
+        // and oneway:bus overrides oneway
+        let rel = relation_with_ways(vec![
+            way_tagged(
+                1,
+                &[("junction", "roundabout")],
+                vec![n(1, 0.0, 0.0), n(2, 0.0, 0.01)],
+            ),
+            way_tagged(
+                2,
+                &[("oneway", "-1")],
+                vec![n(2, 0.0, 0.01), n(3, 0.0, 0.011)],
+            ),
+            way_tagged(
+                3,
+                &[("oneway", "-1"), ("oneway:bus", "no")],
+                vec![n(3, 0.0, 0.011), n(4, 0.0, 0.02)],
+            ),
+        ]);
+        let (out, _) = rel.flatten_ways(50.0, false);
+        assert_eq!(ids(&out[0]), vec![1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn flatten_ways_does_not_reverse_a_rail_route() {
+        let mut rel = relation_with_ways(vec![way_tagged(
+            1,
+            &[("oneway", "-1")],
+            vec![n(2, 0.0, 0.01), n(1, 0.0, 0.0)],
+        )]);
+        rel.tags = Arc::new(HashMap::from([("route".to_string(), "tram".to_string())]));
+        let (out, _) = rel.flatten_ways(50.0, false);
+        assert_eq!(ids(&out[0]), vec![2, 1]);
+        rel.tags = Arc::new(HashMap::from([("route".to_string(), "bus".to_string())]));
+        let (out, _) = rel.flatten_ways(50.0, false);
+        assert_eq!(ids(&out[0]), vec![1, 2]);
     }
 
     fn ring_ids(ring: &[Node]) -> Vec<u64> {
