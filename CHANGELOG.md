@@ -5,6 +5,7 @@ More routes parsed instead of `Broken`
  - Fixed: a loop (turnaround block, detour) whose ways are listed apart from the route is spliced into it at their shared node, instead of leaving the route `Broken` or `Joined` with jumps to the loop.
  - Fixed: when every other sort fails, the proximity sort is tried from each piece in turn and the first order that gives one line is kept.
  - Fixed: a dead-end street (or a stem to a loop) listed once is driven out and back when nothing else sorts the route, up to a quarter of the route's length.
+ - Changed: gaps are only joined when no step gives a line without joining any, so some `Joined`/`JoinedSorted` routes are now `Sorted`.
  - Added: `ParseStatus::WayRemoved` (code 104) and `ParseStatus::GroupRemoved` (code 105): when nothing else gives a line, one small connected way or one disconnected group of ways (at most 2% of the route's length) is left out.
  - Added: `ParseStatus::DuplicatesRemoved` (code 106): as a last try, each way is kept only the first time it is listed.
  - Changed: `Relation::flatten_ways` reverses the line when most of its one-way length is travelled against the ways (not for rail routes); the parse status does not change.

@@ -490,8 +490,18 @@ fn removable(ways: &[Vec<Node>]) -> Vec<(Vec<usize>, ParseStatus)> {
     out
 }
 
-/// `flatten_ways` using every way
+/// `flatten_ways` using every way: a line with no gap joined comes first,
+/// whichever step finds it
 fn flatten_all_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
+    let (f_ways, f_status) = flatten_joining(ways, 0.0);
+    if f_status != ParseStatus::Broken || tolerance <= 0.0 {
+        return (f_ways, f_status);
+    }
+    flatten_joining(ways, tolerance)
+}
+
+/// `flatten_all_ways` joining the gaps shorter than `tolerance` (none when 0)
+fn flatten_joining(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
     let (f_ways, f_status) = sort_from_any_start(ways, tolerance);
     if f_status != ParseStatus::Broken {
         return (f_ways, f_status);
