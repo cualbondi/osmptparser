@@ -386,75 +386,6 @@ fn sort_from_any_start(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>
     (Vec::new(), ParseStatus::Broken)
 }
 
-/// most pieces `best_order` takes: it looks at `2^n` sets of pieces
-const BEST_ORDER_PIECES: usize = 12;
-
-/// the line through all the `pieces`, each one forwards or backwards, with the
-/// shortest total gap between consecutive pieces and every gap under
-/// `tolerance` metres. `None` when there is no such line or too many pieces
-fn best_order(pieces: &[Vec<Node>], tolerance: f64) -> Option<(Vec<Node>, ParseStatus)> {
-    let n = pieces.len();
-    if n > BEST_ORDER_PIECES {
-        return None;
-    }
-    // state s = 2 * piece + (1 when it is walked backwards)
-    let first = |s: usize| {
-        if s & 1 == 0 {
-            &pieces[s / 2][0]
-        } else {
-            pieces[s / 2].last().unwrap()
-        }
-    };
-    let last = |s: usize| first(s ^ 1);
-    // best[set][s]: shortest total gap of a line through the pieces of `set`
-    // ending with s, and the state before s on that line
-    let mut best = vec![vec![(f64::INFINITY, usize::MAX); 2 * n]; 1 << n];
-    for s in 0..2 * n {
-        best[1 << (s / 2)][s].0 = 0.0;
-    }
-    for set in 1..1usize << n {
-        for s in 0..2 * n {
-            let gaps = best[set][s].0;
-            if gaps.is_infinite() {
-                continue;
-            }
-            for t in (0..2 * n).filter(|t| set & (1 << (t / 2)) == 0) {
-                let gap = dist_haversine(last(s), first(t));
-                let next = &mut best[set | (1 << (t / 2))][t];
-                if gap < tolerance && gaps + gap < next.0 {
-                    *next = (gaps + gap, s);
-                }
-            }
-        }
-    }
-    let mut set = (1usize << n) - 1;
-    let mut s = (0..2 * n).min_by(|a, b| best[set][*a].0.total_cmp(&best[set][*b].0))?;
-    if best[set][s].0.is_infinite() {
-        return None;
-    }
-    let status = match best[set][s].0 > 0.0 {
-        true => ParseStatus::JoinedSorted,
-        false => ParseStatus::Sorted,
-    };
-    let mut order = vec![s];
-    while best[set][s].1 != usize::MAX {
-        let before = best[set][s].1;
-        set &= !(1 << (s / 2));
-        s = before;
-        order.push(s);
-    }
-    let mut line: Vec<Node> = Vec::new();
-    for s in order.into_iter().rev() {
-        let mut piece = pieces[s / 2].clone();
-        if s % 2 == 1 {
-            piece.reverse();
-        }
-        let skip = usize::from(line.last() == piece.first());
-        line.extend(piece.into_iter().skip(skip));
-    }
-    Some((line, status))
-}
-
 fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
     let (f_ways, f_status) = flatten_all_ways(ways, tolerance);
     if f_status != ParseStatus::Broken {
@@ -473,8 +404,9 @@ fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, Parse
         }
     }
     // a way listed twice is nearly always a place the route goes through twice,
-    // but it can also be a mistake: try without the repeats
-    for rest in without_duplicates(ways) {
+    // but it can also be a mistake: try with every way once
+    let rest = without_repeats(ways);
+    if rest.len() < ways.len() {
         let (f_ways, f_status) = flatten_all_ways(&rest, tolerance);
         if f_status != ParseStatus::Broken {
             return (f_ways, ParseStatus::DuplicatesRemoved);
@@ -483,28 +415,14 @@ fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, Parse
     (Vec::new(), ParseStatus::Broken)
 }
 
-/// `ways` with one pass of the ways listed more than once (the same nodes,
-/// in either direction), from the least removed to the most: without the
-/// repeats listed right after the way, then keeping only the first time each
-/// way is listed, then only the last. Nothing when no way is listed twice
-fn without_duplicates(ways: &[Vec<Node>]) -> Vec<Vec<Vec<Node>>> {
+/// `ways` keeping only the first time each way is listed (the same nodes, in
+/// either direction)
+fn without_repeats(ways: &[Vec<Node>]) -> Vec<Vec<Node>> {
     let same = |a: &Vec<Node>, b: &Vec<Node>| a == b || a.iter().eq(b.iter().rev());
-    let listed_before = |i: usize| ways[..i].iter().any(|w| same(w, &ways[i]));
-    let listed_after = |i: usize| ways[i + 1..].iter().any(|w| same(w, &ways[i]));
-    let keep = |drop: &dyn Fn(usize) -> bool| -> Vec<Vec<Node>> {
-        (0..ways.len())
-            .filter(|&i| !drop(i))
-            .map(|i| ways[i].clone())
-            .collect()
-    };
-    let mut out = vec![
-        keep(&|i| i > 0 && same(&ways[i - 1], &ways[i])),
-        keep(&listed_before),
-        keep(&listed_after),
-    ];
-    out.retain(|rest| rest.len() < ways.len());
-    out.dedup();
-    out
+    (0..ways.len())
+        .filter(|&i| !ways[..i].iter().any(|w| same(w, &ways[i])))
+        .map(|i| ways[i].clone())
+        .collect()
 }
 
 /// share of the length of the ways of a route that can be left out to parse it
@@ -587,16 +505,7 @@ fn flatten_all_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, P
             return (f_ways, ParseStatus::Sorted.combine(f_status));
         }
     }
-    // every sort takes the nearest piece at each step, which can leave a piece
-    // behind that no later step can reach: look at every order of the pieces
-    if ways.is_empty() {
-        return (Vec::new(), ParseStatus::Broken);
-    }
-    let pieces = first_pass(&sort_ways(&first_pass(ways), 0));
-    match best_order(&pieces, tolerance) {
-        Some((line, status)) => (vec![line], status),
-        None => (Vec::new(), ParseStatus::Broken),
-    }
+    (Vec::new(), ParseStatus::Broken)
 }
 
 /// candidate rewrites of `ways` where dead-end spurs listed once (a chain of ways
@@ -2015,47 +1924,14 @@ mod tests {
     }
 
     #[test]
-    fn best_order_takes_the_order_and_directions_with_the_shortest_gaps() {
-        // 0.001 degrees of longitude are about 111 m
-        let pieces = vec![
-            vec![n(4, 0.0, 0.004), n(3, 0.0, 0.003)],
-            vec![n(7, 0.0, 0.007), n(8, 0.0, 0.008)],
-            vec![n(1, 0.0, 0.0), n(2, 0.0, 0.002)],
-            vec![n(6, 0.0, 0.006), n(5, 0.0, 0.005)],
-        ];
-        let (line, _) = best_order(&pieces, 150.0).unwrap();
-        assert_eq!(ids(&line), vec![1, 2, 3, 4, 5, 6, 7, 8]);
-        // the gap between 2 and 3 is the only one over 100 m
-        assert!(best_order(&pieces, 100.0).is_none());
-    }
-
-    #[test]
-    fn best_order_does_not_repeat_a_node_two_pieces_share() {
-        let pieces = vec![
-            vec![n(2, 0.0, 0.001), n(3, 0.0, 0.002)],
-            vec![n(2, 0.0, 0.001), n(1, 0.0, 0.0)],
-        ];
-        let (line, _) = best_order(&pieces, 150.0).unwrap();
-        assert_eq!(ids(&line), vec![1, 2, 3]);
-    }
-
-    #[test]
-    fn without_duplicates_drops_the_repeats_next_to_the_way_then_all_of_them() {
+    fn without_repeats_keeps_the_first_time_each_way_is_listed() {
         let (a, b) = (
             vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
             vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
         );
         let a_back: Vec<Node> = a.iter().rev().cloned().collect();
-        let ways = vec![a.clone(), a_back.clone(), b.clone(), a.clone()];
-        assert_eq!(
-            without_duplicates(&ways),
-            vec![
-                vec![a.clone(), b.clone(), a.clone()],
-                vec![a.clone(), b.clone()],
-                vec![b.clone(), a.clone()],
-            ]
-        );
-        assert!(without_duplicates(&[a, b]).is_empty());
+        let ways = vec![a.clone(), a_back, b.clone(), a.clone()];
+        assert_eq!(without_repeats(&ways), vec![a, b]);
     }
 
     #[test]
