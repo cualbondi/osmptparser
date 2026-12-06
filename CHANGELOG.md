@@ -1,45 +1,45 @@
 ## v4.3.0
 
-Loops listed apart from the route
+More routes parsed instead of `Broken`
 
- - Fixed: a route that goes round a loop (a turnaround block, a detour around a square) entered from the middle of the chain, with the loop's way members listed apart from the rest of the route, is no longer `Broken`, nor `Joined` with straight-line jumps to and from the loop: after the sorts, every closed piece (shortest first, also those that only close once the ways are sorted) is spliced into the piece it shares a node with, at that node and after any loop already spliced there, and the flattening starts over on the spliced pieces (`Sorted`, or `JoinedSorted` when a gap is still joined). When the spliced line still has a gap joined and the ways also join without splicing, the shorter of the two lines is kept, so splicing never adds metres of straight-line jumps. Routes that sort without it are unchanged.
- - Fixed: when every other sort leaves the route `Broken`, the proximity sort is tried from each piece in turn (it only tried the first way and the first way with a free endpoint, and the greedy walk can strand pieces from both), keeping the first order that gives one line (`Sorted`, or `JoinedSorted` when gaps are joined). Routes that parsed before are unchanged.
- - Fixed: a route that drives into a dead-end street (or along a stem to a loop at its far end) and back the same way, with those ways listed once, is no longer `Broken` when nothing else sorts it: the ways are cut at the nodes they share, the dead-end chains (also those starting in the middle of a way) are found, and all but up to two of them (the route's ends) are driven out and back, keeping the chains with the first or last way listed as ends, trying the choices that drive back the least first, and only when that drives back at most a quarter of the route's length (`Sorted`, or `JoinedSorted` when a gap is still joined).
- - Added: `ParseStatus::WayRemoved` (code 104, `Way Removed`) and `ParseStatus::GroupRemoved` (code 105, `Group Removed`). When nothing else gives a line, the flattening is tried again leaving out one way that touches the rest of the route (a stub, or a way at a node where three or more ways meet), or one group of ways that shares no node with the rest (never the longest group, never a way cut by the extract), of at most 2% of the length of the route's ways, shortest first. The first that gives a line is kept and reported with the new status, also when the rest was sorted or joined across gaps. Code that matches on every `ParseStatus` needs the two new arms.
- - Added: `ParseStatus::DuplicatesRemoved` (code 106, `Duplicates Removed`). When nothing else gives a line, not even leaving out one way or group, the flattening is tried once more keeping only the first time each way is listed. A way listed twice is nearly always a place the route goes through twice, so this is only tried last. Code that matches on every `ParseStatus` needs the new arm.
- - Changed: `Relation::flatten_ways` (so `Parser::get_public_transports`) reverses the line it found when more of its one-way length (`oneway:bus`, `oneway:psv`, `oneway`, and roundabouts; a street with a contraflow bus lane does not count) is travelled against the ways than along them. Rail routes are not reversed. The parse status does not change.
- - Added: `tests/r16408906.pbf` (bus, Neuquén, version 19), `tests/r5317321.pbf` (bus, Línea 9A, version 11), `tests/r15671171.pbf` (bus, Línea 4, version 13) and `tests/r5401980.pbf` (bus, Donostia line 40, version 55) with integration tests.
+ - Fixed: a loop (turnaround block, detour) whose ways are listed apart from the route is spliced into it at their shared node, instead of leaving the route `Broken` or `Joined` with jumps to the loop.
+ - Fixed: when every other sort fails, the proximity sort is tried from each piece in turn and the first order that gives one line is kept.
+ - Fixed: a dead-end street (or a stem to a loop) listed once is driven out and back when nothing else sorts the route, up to a quarter of the route's length.
+ - Added: `ParseStatus::WayRemoved` (code 104) and `ParseStatus::GroupRemoved` (code 105): when nothing else gives a line, one small connected way or one disconnected group of ways (at most 2% of the route's length) is left out.
+ - Added: `ParseStatus::DuplicatesRemoved` (code 106): as a last try, each way is kept only the first time it is listed.
+ - Changed: `Relation::flatten_ways` reverses the line when most of its one-way length is travelled against the ways (not for rail routes); the parse status does not change.
+ - Added: `tests/r16408906.pbf`, `tests/r5317321.pbf`, `tests/r15671171.pbf` and `tests/r5401980.pbf` with integration tests.
 
 ## v4.2.0
 
 Route ways by member role, chains that start in the middle
 
- - Changed: `Relation::flatten_ways` (so `Parser::get_public_transports`) only travels the way members whose role is part of the itinerary: no role, `forward`, `backward` (PTv1) or `hail_and_ride`. Way members with any other role (`platform`, `platform_entry_only`, `platform_exit_only`, `stop`, `stop_entry_only`, `stop_exit_only`, ...) are platform areas/lines beside the road or stop ways in PTv2, not part of the route; chaining them in made perfectly connected routes come out `Broken`, or `Joined` with zig-zags to the platforms when the gap tolerance reached them. The excluded ways stay in `Relation::ways` with their `role`. On a sample of 797 cualbondi route relations, 51% of the `Broken` ones now parse (35% `Ok`). `Relation::polygons` / `Parser::get_areas` are unchanged.
+ - Changed: `Relation::flatten_ways` only travels way members with no role, `forward`, `backward` or `hail_and_ride`; `platform*` and `stop*` ways stay in `Relation::ways` but no longer break the route.
  - Added: `is_itinerary_role(role)` exported at the crate root.
- - Fixed: a route whose first way member is in the middle of the chain is no longer `Broken` when the chain has no gaps: the proximity sort restarts from a way with a free endpoint when the greedy walk from the first member leaves pieces behind (`Sorted`). The gap joining still tries the original sort first, so routes that were `JoinedSorted` stay that way (regression test on r1904069).
- - Added: route relations with a `platform` way member and with out-of-order members in the `tests/areas.osm` fixture, plus `get_public_transports` integration tests on it.
+ - Fixed: a route whose first way member is in the middle of the chain is no longer `Broken`; the proximity sort restarts from a way with a free endpoint (`Sorted`).
+ - Added: route relations with a `platform` way member and with out-of-order members in the `tests/areas.osm` fixture, with integration tests.
 
 ## v4.1.1
 
 Bugfix: whole files parsed
 
- - Fixed: parsing could stop silently partway through a .pbf file, returning only the elements read until then (or none at all). osm_pbf_iter's `BlobReader` takes a short read of a blob's 4-byte length as the end of the file, and the `BufReader` it reads from returns one whenever that length straddles its 8 KiB buffer, so whether and where a file was cut depended on its blob layout. The reader is now wrapped so every read is filled until the end of the file (the 2026-10-16 Geofabrik Australia extract stopped after 14401 of 18468 blobs, before any relation).
+ - Fixed: parsing could stop silently partway through a .pbf file when a blob length straddled the 8 KiB read buffer; every read is now filled until the end of the file.
 
 ## v4.1.0
 
 Deterministic output order
 
- - Changed: `Parser::get_public_transports`, `Parser::get_areas` and `Parser::par_map` now return their results in a deterministic order: relations sorted by osm id, then (for `get_areas`) standalone ways sorted by osm id, whatever the number of threads. Before, the order depended on which worker thread finished first, so two runs on the same file gave the same elements in a different order.
+ - Changed: `Parser::get_public_transports`, `Parser::get_areas` and `Parser::par_map` return their results sorted by osm id (relations, then standalone ways), whatever the number of threads.
 
 ## v4.0.0
 
 Areas as real multipolygons, relation member roles
 
- - **BREAKING**: `Area::geometry` is now a multipolygon, `Vec<Vec<Vec<(lon, lat)>>>` (polygons -> rings -> coordinates, first ring of each polygon is the outer one, the rest are holes), instead of a list of linestrings. `Area::to_geojson()` outputs a `MultiPolygon` instead of a `Polygon`. The CLI output for `--filter` changes accordingly.
- - **BREAKING**: `Node` and `Way` have a new `role: String` field with the osm relation member role (`outer`, `inner`, `stop`, `platform`, ...; empty for the nodes of a way and for standalone ways). Code that constructs these structs directly must set it. `PublicTransport::to_geojson()` includes it in each stop's properties.
- - Added: `Relation::polygons(tolerance)` and `Way::polygons(tolerance)` build a multipolygon following the osm multipolygon model: ways with role `inner` are holes, every other way is part of an outer ring; rings are chained by shared end nodes in any member order (`Sorted` when a way is taken out of order), a gap up to `tolerance` meters is bridged (`Joined`), each hole is assigned to the smallest outer ring that contains it, and any ring that cannot be closed makes the whole area `Broken` with an empty geometry. `Parser::get_areas` uses it, so areas with several outer rings (exclaves, islands) and holes are no longer flattened into one ring, and the inner rings are no longer mixed into the outer one.
- - Added: `Node` and `Way` are now exported at the crate root (they were only reachable through `Relation` fields).
- - Added: `tests/areas.osm` / `tests/areas.pbf` fixture and integration tests for `get_areas` and member roles; unit tests for the ring assembly.
+ - **BREAKING**: `Area::geometry` is now a multipolygon, `Vec<Vec<Vec<(lon, lat)>>>` (polygons -> rings -> coordinates), and `Area::to_geojson()` outputs a `MultiPolygon` instead of a `Polygon`.
+ - **BREAKING**: `Node` and `Way` have a new `role: String` field with the osm relation member role; code that constructs these structs directly must set it.
+ - Added: `Relation::polygons(tolerance)` and `Way::polygons(tolerance)` build a multipolygon with outer rings and holes (`inner` role); `Parser::get_areas` uses it.
+ - Added: `Node` and `Way` are now exported at the crate root.
+ - Added: `tests/areas.osm` / `tests/areas.pbf` fixture and tests for `get_areas`, member roles and the ring assembly.
 
 ## v3.0.0
 
