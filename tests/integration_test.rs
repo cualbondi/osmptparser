@@ -175,8 +175,8 @@ fn get_public_transports_skips_platform_way_members() {
 #[test]
 fn get_public_transports_prefers_a_line_with_no_gap_joined() {
     // r1904069 (bus, Mexico) as of 2026-11: no platform ways. The greedy sort
-    // from the first way joins gaps (it was JoinedSorted), but driving a dead
-    // end out and back gives a line with no gap joined, which comes first
+    // from the first way joins gaps (it was JoinedSorted), but the later steps
+    // give a line with no gap joined, which comes first
     let parser = Parser::new_ptv2("tests/r1904069.pbf", 1).unwrap();
     let pts = parser.get_public_transports(500.0);
     assert_eq!(pts.len(), 1);
