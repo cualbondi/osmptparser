@@ -387,7 +387,17 @@ fn sort_from_any_start(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>
 }
 
 fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
-    let (f_ways, f_status) = flatten_all_ways(ways, tolerance);
+    flatten_ways_oneway(ways, tolerance, &HashSet::new())
+}
+
+/// `flatten_ways` knowing the steps (from node id, to node id) the one-way ways
+/// allow, which are never driven out and back
+fn flatten_ways_oneway(
+    ways: &Vec<Vec<Node>>,
+    tolerance: f64,
+    oneway: &HashSet<(u64, u64)>,
+) -> (Vec<Vec<Node>>, ParseStatus) {
+    let (f_ways, f_status) = flatten_all_ways(ways, tolerance, oneway);
     if f_status != ParseStatus::Broken {
         return (f_ways, f_status);
     }
@@ -398,7 +408,7 @@ fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, Parse
             .filter(|i| !removed.contains(i))
             .map(|i| ways[i].clone())
             .collect();
-        let (f_ways, f_status) = flatten_all_ways(&rest, tolerance);
+        let (f_ways, f_status) = flatten_all_ways(&rest, tolerance, oneway);
         if f_status != ParseStatus::Broken {
             return (f_ways, status);
         }
@@ -407,7 +417,7 @@ fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, Parse
     // but it can also be a mistake: try with every way once
     let rest = without_repeats(ways);
     if rest.len() < ways.len() {
-        let (f_ways, f_status) = flatten_all_ways(&rest, tolerance);
+        let (f_ways, f_status) = flatten_all_ways(&rest, tolerance, oneway);
         if f_status != ParseStatus::Broken {
             return (f_ways, ParseStatus::DuplicatesRemoved);
         }
@@ -492,22 +502,30 @@ fn removable(ways: &[Vec<Node>]) -> Vec<(Vec<usize>, ParseStatus)> {
 
 /// `flatten_ways` using every way: a line with no gap joined comes first,
 /// whichever step finds it
-fn flatten_all_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
-    let (f_ways, f_status) = flatten_joining(ways, 0.0);
+fn flatten_all_ways(
+    ways: &Vec<Vec<Node>>,
+    tolerance: f64,
+    oneway: &HashSet<(u64, u64)>,
+) -> (Vec<Vec<Node>>, ParseStatus) {
+    let (f_ways, f_status) = flatten_joining(ways, 0.0, oneway);
     if f_status != ParseStatus::Broken || tolerance <= 0.0 {
         return (f_ways, f_status);
     }
-    flatten_joining(ways, tolerance)
+    flatten_joining(ways, tolerance, oneway)
 }
 
 /// `flatten_all_ways` joining the gaps shorter than `tolerance` (none when 0)
-fn flatten_joining(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
+fn flatten_joining(
+    ways: &Vec<Vec<Node>>,
+    tolerance: f64,
+    oneway: &HashSet<(u64, u64)>,
+) -> (Vec<Vec<Node>>, ParseStatus) {
     let (f_ways, f_status) = sort_from_any_start(ways, tolerance);
     if f_status != ParseStatus::Broken {
         return (f_ways, f_status);
     }
     // a dead-end street the route goes into and back out of is often listed once
-    for spurred in out_and_back_spurs(ways) {
+    for spurred in out_and_back_spurs(ways, oneway) {
         let pieces = first_pass(&spurred);
         let pieces = splice_loops(&pieces).unwrap_or(pieces);
         let (f_ways, f_status) = sort_from_any_start(&pieces, tolerance);
@@ -523,8 +541,9 @@ fn flatten_joining(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, Pa
 /// way) become loops that drive to the dead end and back from the junction. All
 /// but at most two spurs (the ends of the route) are turned around, and only
 /// when that leaves at most two nodes with an odd number of passes, so the ways
-/// can form a single line
-fn out_and_back_spurs(ways: &[Vec<Node>]) -> Vec<Vec<Vec<Node>>> {
+/// can form a single line. A spur with a step of `oneway` on it is never turned
+/// around: the vehicle cannot come back along a one-way street
+fn out_and_back_spurs(ways: &[Vec<Node>], oneway: &HashSet<(u64, u64)>) -> Vec<Vec<Vec<Node>>> {
     let ids = |nodes: &[Node]| -> Vec<u64> {
         let fwd: Vec<u64> = nodes.iter().map(|n| n.id).collect();
         let rev: Vec<u64> = fwd.iter().rev().cloned().collect();
@@ -713,12 +732,19 @@ fn out_and_back_spurs(ways: &[Vec<Node>]) -> Vec<Vec<Vec<Node>>> {
             .sum()
     };
     let lengths: Vec<f64> = (0..n).map(spur_length).collect();
+    let one_way = |k: usize| {
+        let mut steps = spurs[k]
+            .2
+            .iter()
+            .flat_map(|&(i, a, b)| ways[i][a..=b].windows(2));
+        steps.any(|w| oneway.contains(&(w[0].id, w[1].id)) || oneway.contains(&(w[1].id, w[0].id)))
+    };
     // drive back as little as possible: keep the longest spurs as the ends
     let mut kept_sets: Vec<(f64, Vec<usize>)> = std::iter::once(vec![])
         .chain((0..n).map(|a| vec![a]))
         .chain((0..n).flat_map(|a| (a + 1..n).map(move |b| vec![a, b])))
         .filter(|kept| n > 0 && odd_count(kept) <= 2)
-        .filter(|kept| (0..n).all(|k| kept.contains(&k) || !spurs[k].3))
+        .filter(|kept| (0..n).all(|k| kept.contains(&k) || !(spurs[k].3 || one_way(k))))
         .map(|kept| {
             let turned = (0..n)
                 .filter(|k| !kept.contains(k))
@@ -1078,24 +1104,22 @@ impl Relation {
             .map(|w| w.nodes.clone())
             .filter(|nodes| !nodes.is_empty())
             .collect();
-        let (mut f_ways, f_status) = flatten_ways(&ways, tolerance);
-        self.orient_by_oneway(&mut f_ways);
+        let oneway = self.oneway_steps();
+        let (mut f_ways, f_status) = flatten_ways_oneway(&ways, tolerance, &oneway);
+        orient_by_oneway(&mut f_ways, &oneway);
 
         // check and close if needed
         close_if_needed(f_ways, f_status, tolerance, closed)
     }
 
-    /// reverse the flattened line when more of its one-way length is travelled
-    /// against the `oneway` of the ways than along it: the sorts keep the listed
-    /// direction, or pick one arbitrarily, and the streets tell which way the
-    /// vehicle really goes. Rail routes are left as they are, like in the fixer
-    fn orient_by_oneway(&self, f_ways: &mut Vec<Vec<Node>>) {
+    /// the steps (from node id, to node id) the one-way itinerary ways allow.
+    /// None for rail routes, where `oneway` is not looked at, like in the fixer
+    fn oneway_steps(&self) -> HashSet<(u64, u64)> {
+        let mut legal = HashSet::new();
         let route = self.tags.get("route").map(String::as_str).unwrap_or("");
         if RAIL_ROUTES.contains(&route) {
-            return;
+            return legal;
         }
-        // legal steps (from node id, to node id) of the one-way itinerary ways
-        let mut legal = HashSet::new();
         for way in self.ways.iter().filter(|w| is_itinerary_role(&w.role)) {
             let tag = |k: &str| way.tags.get(k).map(String::as_str);
             let roundabout = matches!(tag("junction"), Some("roundabout" | "circular"));
@@ -1130,18 +1154,26 @@ impl Relation {
                 }
             }
         }
-        let (mut along, mut against) = (0.0, 0.0);
-        for w in f_ways.iter().flat_map(|line| line.windows(2)) {
-            if legal.contains(&(w[0].id, w[1].id)) {
-                along += dist_haversine(&w[0], &w[1]);
-            } else if legal.contains(&(w[1].id, w[0].id)) {
-                against += dist_haversine(&w[0], &w[1]);
-            }
+        legal
+    }
+}
+
+/// reverse the flattened line when more of its one-way length is travelled
+/// against the `legal` steps of its one-way ways than along them: the sorts keep
+/// the listed direction, or pick one arbitrarily, and the streets tell which way
+/// the vehicle really goes
+fn orient_by_oneway(f_ways: &mut Vec<Vec<Node>>, legal: &HashSet<(u64, u64)>) {
+    let (mut along, mut against) = (0.0, 0.0);
+    for w in f_ways.iter().flat_map(|line| line.windows(2)) {
+        if legal.contains(&(w[0].id, w[1].id)) {
+            along += dist_haversine(&w[0], &w[1]);
+        } else if legal.contains(&(w[1].id, w[0].id)) {
+            against += dist_haversine(&w[0], &w[1]);
         }
-        if against > along {
-            f_ways.reverse();
-            f_ways.iter_mut().for_each(|line| line.reverse());
-        }
+    }
+    if against > along {
+        f_ways.reverse();
+        f_ways.iter_mut().for_each(|line| line.reverse());
     }
 }
 
@@ -1824,6 +1856,36 @@ mod tests {
         assert_eq!(status, ParseStatus::Sorted);
         let ids: Vec<u64> = out[0].iter().map(|n| n.id).collect();
         assert_eq!(ids, vec![1, 2, 10, 2, 3, 4]);
+    }
+
+    #[test]
+    fn flatten_ways_drives_a_dead_end_out_and_back_before_joining_a_gap() {
+        // the same route, with a tolerance that would join 4 to the dead end 10
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(2, 0.0, 1.0), n(10, 0.1, 1.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 1_000_000.0);
+        assert_eq!(status, ParseStatus::Sorted);
+        assert_eq!(ids(&out[0]), vec![1, 2, 10, 2, 3, 4]);
+        let oneway = HashSet::from([(2, 10)]);
+        let (_, status) = flatten_ways_oneway(&ways, 1_000_000.0, &oneway);
+        assert_eq!(status, ParseStatus::Joined);
+    }
+
+    #[test]
+    fn flatten_ways_does_not_drive_a_one_way_dead_end_out_and_back() {
+        // the same dead end 2-10, on a one-way street in either direction
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+            vec![n(2, 0.0, 1.0), n(10, 0.1, 1.0)],
+            vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)],
+        ];
+        for step in [(2, 10), (10, 2)] {
+            let (_, status) = flatten_ways_oneway(&ways, 50.0, &HashSet::from([step]));
+            assert_eq!(status, ParseStatus::Broken);
+        }
     }
 
     #[test]
