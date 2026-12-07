@@ -386,6 +386,57 @@ fn sort_from_any_start(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>
     (Vec::new(), ParseStatus::Broken)
 }
 
+/// `sort_from_any_start`, also tried on the ways joined into chains wherever
+/// exactly two of them end at a node, so gaps are only jumped between chains
+/// and not from the middle of one. The shorter line is kept
+fn sort_chained(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
+    let found = sort_from_any_start(ways, tolerance);
+    let jumps = matches!(
+        found.1,
+        ParseStatus::Joined | ParseStatus::JoinedSorted | ParseStatus::Broken
+    );
+    if tolerance <= 0.0 || ways.is_empty() || !jumps {
+        return found;
+    }
+    let (chained, status) = sort_from_any_start(&chain_ways(ways), tolerance);
+    let length = |ways: &[Vec<Node>]| -> f64 { ways.iter().map(|w| way_length(w)).sum() };
+    if status != ParseStatus::Broken
+        && (found.1 == ParseStatus::Broken || length(&chained) < length(&found.0))
+    {
+        return (chained, ParseStatus::JoinedSorted);
+    }
+    found
+}
+
+/// the pieces of `first_pass` joined at every node where exactly two of them
+/// end, whatever the order they are listed in
+fn chain_ways(ways: &Vec<Vec<Node>>) -> Vec<Vec<Node>> {
+    let mut pieces = first_pass(ways);
+    loop {
+        let mut ends: HashMap<u64, Vec<usize>> = HashMap::new();
+        for (i, p) in pieces.iter().enumerate() {
+            ends.entry(p[0].id).or_default().push(i);
+            ends.entry(p[p.len() - 1].id).or_default().push(i);
+        }
+        let pair = ends
+            .iter()
+            .filter(|(_, at)| at.len() == 2 && at[0] != at[1])
+            .map(|(&node, at)| (at[0], at[1], node))
+            .min();
+        let Some((a, b, node)) = pair else {
+            return pieces;
+        };
+        let mut tail = pieces.remove(b);
+        if pieces[a][0].id == node {
+            pieces[a].reverse();
+        }
+        if tail[0].id != node {
+            tail.reverse();
+        }
+        pieces[a].extend(tail.into_iter().skip(1));
+    }
+}
+
 fn flatten_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
     flatten_ways_oneway(ways, tolerance, &HashSet::new())
 }
@@ -520,7 +571,7 @@ fn flatten_joining(
     tolerance: f64,
     oneway: &HashSet<(u64, u64)>,
 ) -> (Vec<Vec<Node>>, ParseStatus) {
-    let (f_ways, f_status) = sort_from_any_start(ways, tolerance);
+    let (f_ways, f_status) = sort_chained(ways, tolerance);
     if f_status != ParseStatus::Broken {
         return (f_ways, f_status);
     }
@@ -528,7 +579,7 @@ fn flatten_joining(
     for spurred in out_and_back_spurs(ways, oneway) {
         let pieces = first_pass(&spurred);
         let pieces = splice_loops(&pieces).unwrap_or(pieces);
-        let (f_ways, f_status) = sort_from_any_start(&pieces, tolerance);
+        let (f_ways, f_status) = sort_chained(&pieces, tolerance);
         if f_status != ParseStatus::Broken {
             return (f_ways, ParseStatus::Sorted.combine(f_status));
         }
@@ -1871,7 +1922,21 @@ mod tests {
         assert_eq!(ids(&out[0]), vec![1, 2, 10, 2, 3, 4]);
         let oneway = HashSet::from([(2, 10)]);
         let (_, status) = flatten_ways_oneway(&ways, 1_000_000.0, &oneway);
-        assert_eq!(status, ParseStatus::Joined);
+        assert_eq!(status, ParseStatus::JoinedSorted);
+    }
+
+    #[test]
+    fn flatten_ways_jumps_gaps_between_chains_of_ways_that_share_a_node() {
+        // 2-3 continues 1-2 but is listed after 5-6, across a gap: joining in the
+        // listed order would jump 2 to 5 and back from 6 to 2
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)],
+            vec![n(5, 0.0, 2.1), n(6, 0.0, 3.0)],
+            vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)],
+        ];
+        let (out, status) = flatten_ways(&ways, 1_000_000.0);
+        assert_eq!(status, ParseStatus::JoinedSorted);
+        assert_eq!(ids(&out[0]), vec![1, 2, 3, 5, 6]);
     }
 
     #[test]
