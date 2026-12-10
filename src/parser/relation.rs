@@ -740,15 +740,22 @@ fn count_components_excluding(ways: &[Vec<Node>], excluded: &[usize], tolerance:
     };
     let mut components = n;
     let mut on_node: FxHashMap<u64, usize> = FxHashMap::default();
+    let mut junctions: Vec<(usize, &Node)> = Vec::new();
     for (pos, &way_idx) in active.iter().enumerate() {
-        for node in &ways[way_idx] {
+        let w = &ways[way_idx];
+        let last_k = w.len().saturating_sub(1);
+        for (k, node) in w.iter().enumerate() {
             match on_node.entry(node.id) {
                 std::collections::hash_map::Entry::Vacant(e) => {
                     e.insert(pos);
                 }
                 std::collections::hash_map::Entry::Occupied(e) => {
+                    let other = *e.get();
+                    if tolerance > 0.0 && k > 0 && k < last_k && other != pos {
+                        junctions.push((pos, node));
+                    }
                     let ra = find(&mut parent, pos);
-                    let rb = find(&mut parent, *e.get());
+                    let rb = find(&mut parent, other);
                     if ra != rb {
                         parent[ra] = rb;
                         components -= 1;
@@ -763,26 +770,26 @@ fn count_components_excluding(ways: &[Vec<Node>], excluded: &[usize], tolerance:
     if tolerance <= 0.0 {
         return components;
     }
-    // Check endpoint proximity between different components.
+    // Check proximity between endpoints (and interior junction nodes, which
+    // out_and_back_spurs may expose as endpoints) across different components.
     let lat_tol = tolerance / 111_000.0 + 1e-4;
-    let ends: Vec<(&Node, &Node)> = active
-        .iter()
-        .map(|&idx| {
-            let w = &ways[idx];
-            (&w[0], &w[w.len() - 1])
-        })
-        .collect();
-    for (i, &(a0, a1)) in ends.iter().enumerate() {
-        for (j, &(b0, b1)) in ends.iter().enumerate().skip(i + 1) {
+    let mut probes: Vec<(usize, &Node)> = Vec::with_capacity(n * 2 + junctions.len());
+    for (pos, &idx) in active.iter().enumerate() {
+        let w = &ways[idx];
+        probes.push((pos, &w[0]));
+        if w.len() > 1 {
+            probes.push((pos, &w[w.len() - 1]));
+        }
+    }
+    probes.extend(junctions);
+    for (a, &(i, p)) in probes.iter().enumerate() {
+        for &(j, q) in probes.iter().skip(a + 1) {
             let ri = find(&mut parent, i);
             let rj = find(&mut parent, j);
             if ri == rj {
                 continue;
             }
-            let close = |p: &Node, q: &Node| {
-                (p.lat - q.lat).abs() <= lat_tol && dist_haversine(p, q) < tolerance
-            };
-            if close(a0, b0) || close(a0, b1) || close(a1, b0) || close(a1, b1) {
+            if (p.lat - q.lat).abs() <= lat_tol && dist_haversine(p, q) < tolerance {
                 parent[ri] = rj;
                 components -= 1;
                 if components == 1 {
