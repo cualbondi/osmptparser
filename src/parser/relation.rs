@@ -772,24 +772,41 @@ fn count_components_excluding(ways: &[Vec<Node>], excluded: &[usize], tolerance:
     }
     // Check proximity between endpoints (and interior junction nodes, which
     // out_and_back_spurs may expose as endpoints) across different components.
+    // Group by component so nodes in the same component are never compared.
     let lat_tol = tolerance / 111_000.0 + 1e-4;
-    let mut probes: Vec<(usize, &Node)> = Vec::with_capacity(n * 2 + junctions.len());
+    let mut comp_probes: FxHashMap<usize, Vec<&Node>> = FxHashMap::default();
+    let mut seen_probe: FxHashSet<(usize, u64)> = FxHashSet::default();
     for (pos, &idx) in active.iter().enumerate() {
+        let root = find(&mut parent, pos);
         let w = &ways[idx];
-        probes.push((pos, &w[0]));
-        if w.len() > 1 {
-            probes.push((pos, &w[w.len() - 1]));
+        let entry = comp_probes.entry(root).or_default();
+        if seen_probe.insert((root, w[0].id)) {
+            entry.push(&w[0]);
+        }
+        if w.len() > 1 && seen_probe.insert((root, w[w.len() - 1].id)) {
+            entry.push(&w[w.len() - 1]);
         }
     }
-    probes.extend(junctions);
-    for (a, &(i, p)) in probes.iter().enumerate() {
-        for &(j, q) in probes.iter().skip(a + 1) {
-            let ri = find(&mut parent, i);
-            let rj = find(&mut parent, j);
+    for (pos, node) in junctions {
+        let root = find(&mut parent, pos);
+        if seen_probe.insert((root, node.id)) {
+            comp_probes.entry(root).or_default().push(node);
+        }
+    }
+    let groups: Vec<(usize, Vec<&Node>)> = comp_probes.into_iter().collect();
+    for (a, (ra_orig, nodes_a)) in groups.iter().enumerate() {
+        for (rb_orig, nodes_b) in groups.iter().skip(a + 1) {
+            let ri = find(&mut parent, *ra_orig);
+            let rj = find(&mut parent, *rb_orig);
             if ri == rj {
                 continue;
             }
-            if (p.lat - q.lat).abs() <= lat_tol && dist_haversine(p, q) < tolerance {
+            let connected = nodes_a.iter().any(|p| {
+                nodes_b
+                    .iter()
+                    .any(|q| (p.lat - q.lat).abs() <= lat_tol && dist_haversine(p, q) < tolerance)
+            });
+            if connected {
                 parent[ri] = rj;
                 components -= 1;
                 if components == 1 {
