@@ -1,3 +1,11 @@
+## v4.3.1
+
+Performance fix for large broken routes
+
+ - Fixed: eliminate quadratic `Vec<Node>` cloning/dropping in `first_pass`, `join_ways`, and `sort_from_any_start` by mutating in place, skipping `join_ways` when `tolerance <= 0.0`, and testing start pieces using endpoint indices before materializing vectors.
+ - Fixed: precheck connected components before `removable` retries so relations with 3+ components or disconnected removals are skipped immediately.
+ - Improved: cache `out_and_back_spurs` across the zero-tolerance and gap-tolerance passes with dense endpoint indexing, and short-circuit `splice_loops` when no piece is closed.
+
 ## v4.3.0
 
 More routes parsed instead of `Broken`
