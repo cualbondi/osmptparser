@@ -82,32 +82,37 @@ fn main() -> std::io::Result<()> {
         let options = ptv2_options(args.config.as_ref())?;
         let parser = Parser::new_ptv2(input_filename, cpus, &options)?;
         let routes = parser.get_public_transports();
-        // serializing takes longer than checking and converting: one thread is not enough
-        let chunks = routes.chunks(routes.len().div_ceil(cpus).max(1));
-        let geojsons: Vec<String> = std::thread::scope(|scope| {
-            let threads: Vec<_> = chunks
-                .map(|chunk| {
-                    scope.spawn(move || {
-                        let geojsons = chunk.iter().map(PublicTransport::to_geojson);
-                        geojsons.collect::<Vec<_>>()
-                    })
-                })
-                .collect();
-            let geojsons = threads.into_iter().flat_map(|t| t.join().unwrap());
-            geojsons.collect()
-        });
         let mut out = std::io::stdout().lock();
         writeln!(out, "[")?;
-        for (i, geojson) in geojsons.iter().enumerate() {
-            if i > 0 {
-                writeln!(out, ",")?;
+        let mut first = true;
+        // serializing takes longer than checking and converting: one thread is not enough.
+        // In batches, for the output to start soon and never to be all in memory
+        for batch in routes.chunks(cpus * 8) {
+            let geojsons: Vec<String> = std::thread::scope(|scope| {
+                let threads: Vec<_> = batch
+                    .chunks(8)
+                    .map(|chunk| {
+                        scope.spawn(move || {
+                            let geojsons = chunk.iter().map(PublicTransport::to_geojson);
+                            geojsons.collect::<Vec<_>>()
+                        })
+                    })
+                    .collect();
+                let geojsons = threads.into_iter().flat_map(|t| t.join().unwrap());
+                geojsons.collect()
+            });
+            for geojson in geojsons {
+                if !first {
+                    writeln!(out, ",")?;
+                }
+                first = false;
+                write!(out, "  {}", geojson)?;
             }
-            write!(out, "  {}", geojson)?;
         }
         write!(out, "]")?;
         out.flush()?;
         // the process ends here: freeing everything one by one first is time for nothing
-        std::mem::forget((parser, routes, geojsons));
+        std::mem::forget((parser, routes));
     } else {
         if args.config.is_some() {
             return Err(invalid_input(
