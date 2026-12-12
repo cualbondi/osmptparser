@@ -105,6 +105,14 @@ let relation = parser.get_relation_from_id(85965);
 
 The library builds to WebAssembly with [wasm-pack](https://github.com/wasm-bindgen/wasm-pack), to check a route in the browser while it is edited. The wasm build reads OSM JSON and OSM XML, not PBF, and uses no threads.
 
+It is published to npm as [osmptparser](https://www.npmjs.com/package/osmptparser) on every release tag, so it can be installed with `npm install osmptparser` or imported from a CDN with no build:
+
+```js
+import init, { ptv2 } from "https://cdn.jsdelivr.net/npm/osmptparser@5.0.0/osmptparser.js";
+```
+
+To build it yourself:
+
 ```
 wasm-pack build --release --target web      # or bundler, nodejs
 ```

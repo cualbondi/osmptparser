@@ -6,6 +6,7 @@ authors = ["Julian Perelli <jperelli@gmail.com>"]
 edition = "2018"
 license = "AGPL-3.0-or-later"
 readme = "README.md"
+repository = "https://github.com/cualbondi/osmptparser"
 
 [lib]
 name = "osmptparser"
