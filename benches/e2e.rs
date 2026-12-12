@@ -1,5 +1,5 @@
 use criterion::{criterion_group, criterion_main, Criterion};
-use osmptparser::Parser;
+use osmptparser::{JoinGaps, Options, Parser};
 use std::hint::black_box;
 use std::path::Path;
 use std::process::Command;
@@ -13,14 +13,22 @@ const ECUADOR_URL: &str = "http://download.geofabrik.de/south-america/ecuador-la
 /// gap tolerance in meters, same value the integration test uses
 const GAP: f64 = 1500.0;
 
+fn options() -> Options {
+    let mut options = Options::default();
+    if let Some(convert) = &mut options.convert {
+        convert.workarounds.join_gaps = Some(JoinGaps { max_gap_m: GAP });
+    }
+    options
+}
+
 /// full end-to-end run: parse the pbf into the cache and flatten every
 /// public transport into its geojson-ready geometry
 fn ptv2_e2e(c: &mut Criterion) {
     let cpus = num_cpus::get();
     c.bench_function("ptv2_e2e", |b| {
         b.iter(|| {
-            let parser = Parser::new_ptv2(black_box(PBF), cpus).unwrap();
-            black_box(parser.get_public_transports(black_box(GAP)));
+            let parser = Parser::new_ptv2(black_box(PBF), cpus, &options()).unwrap();
+            black_box(parser.get_public_transports());
         });
     });
 }
@@ -30,7 +38,7 @@ fn ptv2_parse(c: &mut Criterion) {
     let cpus = num_cpus::get();
     c.bench_function("ptv2_parse", |b| {
         b.iter(|| {
-            black_box(Parser::new_ptv2(black_box(PBF), cpus).unwrap());
+            black_box(Parser::new_ptv2(black_box(PBF), cpus, &options()).unwrap());
         });
     });
 }
@@ -38,10 +46,10 @@ fn ptv2_parse(c: &mut Criterion) {
 /// process phase only: flatten/fix the geometries from an already-parsed cache
 fn ptv2_get_public_transports(c: &mut Criterion) {
     let cpus = num_cpus::get();
-    let parser = Parser::new_ptv2(PBF, cpus).unwrap();
+    let parser = Parser::new_ptv2(PBF, cpus, &options()).unwrap();
     c.bench_function("ptv2_get_public_transports", |b| {
         b.iter(|| {
-            black_box(parser.get_public_transports(black_box(GAP)));
+            black_box(parser.get_public_transports());
         });
     });
 }
@@ -85,8 +93,8 @@ fn ecuador_ptv2_e2e(c: &mut Criterion) {
     group.sample_size(10);
     group.bench_function("ptv2_e2e", |b| {
         b.iter(|| {
-            let parser = Parser::new_ptv2(black_box(pbf), cpus).unwrap();
-            black_box(parser.get_public_transports(black_box(GAP)));
+            let parser = Parser::new_ptv2(black_box(pbf), cpus, &options()).unwrap();
+            black_box(parser.get_public_transports());
         });
     });
     group.finish();

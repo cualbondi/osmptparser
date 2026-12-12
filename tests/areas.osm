@@ -116,6 +116,7 @@
   </relation>
   <relation id="400" version="1">
     <member type="node" ref="61" role="stop"/>
+    <member type="relation" ref="200" role="platform"/>
     <member type="way" ref="8" role="platform"/>
     <member type="way" ref="1" role=""/>
     <member type="way" ref="2" role=""/>
@@ -132,5 +133,11 @@
     <tag k="type" v="route"/>
     <tag k="route" v="bus"/>
     <tag k="name" v="Bus out of order"/>
+  </relation>
+  <relation id="600" version="1">
+    <member type="relation" ref="400" role=""/>
+    <tag k="type" v="route_master"/>
+    <tag k="route_master" v="bus"/>
+    <tag k="name" v="Bus master"/>
   </relation>
 </osm>

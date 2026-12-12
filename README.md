@@ -18,9 +18,10 @@ Blazing fast by design: every step in the process pipeline is fully parallelized
    4. If multiple LineStrings remain after this step:
       - It checks for gaps.
       - If the gaps are smaller than the specified gap threshold (in meters, default: 150), they are joined into one LineString.
+   5. Checks the relation, as mapped, against Public Transport v2 (see [PTv2 options and reports](#ptv2-options-and-reports)).
 3. Outputs a JSON array, with one GeoJSON feature per way or relation found, including:
    - For areas: a MultiPolygon feature. Ways with role `inner` are holes, every other way is part of an outer ring; rings are chained by shared nodes in any member order, a gap smaller than the threshold is bridged, and an area with any ring that cannot be closed is reported as `Broken` with no geometry.
-   - For public transport: a LineString representing the full path and an array of points representing the stops.
+   - For public transport: a LineString representing the full path, an array of points representing the stops, and the `checker` and `converter` reports.
 
 [See the blogpost](https://jperelli.com.ar/post/2019/08/12/oxidizing-cualbondi/) for a very detailed description
 
@@ -53,12 +54,17 @@ you should get a json list with one geojson per area that matches with the filte
 ```
 cargo run --release ./ecuador-latest.osm.pbf --filter-ptv2
 ```
-you should get a json list with one geojson per ptv2 containing a linestring and each stop
+you should get a json list with one geojson per ptv2 containing a linestring, each stop, and the `checker` and `converter` reports
+
+```
+cargo run --release ./ecuador-latest.osm.pbf --filter-ptv2 --config options.json
+```
+the same, with the [options](#ptv2-options-and-reports) of the json file. `--gap` only applies to areas (`--filter`): with `--filter-ptv2` it is an error, set `convert.workarounds.join_gaps.max_gap_m` in the config file instead.
 
 ## Library
 
 ```rust
-use osmptparser::{ParseStatus, Parser};
+use osmptparser::{Options, ParseStatus, Parser, Status};
 
 let parser = Parser::new_aa("portugal-latest.osm.pbf", 0)?; // name&admin_level&boundary=administrative
 for area in parser.get_areas(150.0) {
@@ -69,14 +75,149 @@ for area in parser.get_areas(150.0) {
     }
 }
 
-let parser = Parser::new_ptv2("portugal-latest.osm.pbf", 0)?;
-for pt in parser.get_public_transports(150.0) {
-    // pt.geometry: Vec<(lon, lat)>; pt.stops[i].role is the member role ("stop", "platform", ...)
+// Options::default() checks and converts with everything on; or Options::from_json(r#"{"check": false}"#)?
+let parser = Parser::new_ptv2("portugal-latest.osm.pbf", 0, &Options::default())?;
+for pt in parser.get_public_transports() {
+    // pt.geometry: Vec<Vec<(lon, lat)>>; pt.stops[i].role is the member role ("stop", "platform", ...)
+    // pt.checker and pt.converter: Option<Report>, None when switched off in the options
+    if let Some(checker) = &pt.checker {
+        let failed = checker.checks.iter().filter(|c| c.status == Status::Error).count();
+        println!("{} {} checks with errors, {} issues", pt.id, failed, checker.issues.len());
+    }
 }
 
 // raw relations with their members: Way.role / Node.role keep the osm member role
 let relation = parser.get_relation_from_id(85965);
 ```
+
+## PTv2 options and reports
+
+For every public transport route two independent reports come next to the geometry:
+
+ - `checker`: is the relation mapped as [Public Transport v2](https://wiki.openstreetmap.org/wiki/Proposal:Public_Transport) asks? It reads the relation as mapped, in member order, and never depends on the converter.
+ - `converter`: could a linestring be built, and which workarounds were needed?
+
+### Options
+
+`Options` in the library, `--config <file.json>` in the CLI. These are the defaults:
+
+```json
+{
+  "modes": ["bus", "tram", "train", "subway", "light_rail", "monorail", "trolleybus"],
+  "check": {
+    "stops_near_route": { "max_distance_m": 50 },
+    "stop_platform_pairs_near": { "max_distance_m": 50 }
+  },
+  "convert": {
+    "workarounds": {
+      "sort": true,
+      "join_gaps": { "max_gap_m": 150 },
+      "remove_ways": { "max_length_share": 0.02, "max_components": 2 },
+      "remove_duplicates": true,
+      "splice_loops": true,
+      "drive_back_spurs": { "max_length_share": 0.25 }
+    }
+  }
+}
+```
+
+The same rules at every level: a key that is omitted or `true` is on with its defaults, an object is on and its keys override the defaults, `false` is off. Unknown keys are an error.
+
+ - `{}` checks and converts with everything on.
+ - `"convert": false` only checks (the route has `"geometry": null`), `"check": false` only converts.
+ - `"check": { "version_tag": false }` switches one check off; every check id below can be used.
+ - `modes` are the `route=*` values loaded. `aerialway` and `ferry` can be added to the list.
+
+| Workaround | Options |
+|---|---|
+| `sort` | |
+| `join_gaps` | `max_gap_m`: longest gap joined, in meters |
+| `remove_ways` | `max_length_share`: share of the total way length that may be left out; `max_components`: only tried when the ways form at most this many disconnected groups |
+| `remove_duplicates` | |
+| `splice_loops` | |
+| `drive_back_spurs` | `max_length_share`: share of the route length that may be driven back |
+
+### Output
+
+`properties.checker` and `properties.converter` of each route (absent when switched off) have the same shape:
+
+```json
+{
+  "checks": [
+    { "check": "ways_sorted", "group": "ways", "status": "error" },
+    { "check": "stops_order", "group": "stops", "status": "skipped", "reason": "ways_sorted failed" }
+  ],
+  "issues": [
+    {
+      "check": "ways_sorted",
+      "group": "ways",
+      "severity": "error",
+      "message": "way 222 does not continue from way 111",
+      "elements": [{ "type": "way", "id": 111, "role": "" }, { "type": "way", "id": 222, "role": "" }],
+      "bbox": [-58.381, -34.602, -58.379, -34.600],
+      "data": { "reason": "not_adjacent" }
+    }
+  ]
+}
+```
+
+ - `checks`: one entry per check, always all of them, in the order of the tables below. `status` is `ok`, `info`, `warning`, `error` (the worst severity among its issues) or `skipped`, with a `reason`: `disabled`, `<other check> failed`, or `the stops have no name` for `from_to_names`. Checker entries have a `group`; converter entries have the v4 parse status `code` they replace, where there is one.
+ - `issues`: one entry per finding. `message` is for humans and not stable. `elements` are the OSM objects involved (empty when it is about the relation itself), `bbox` is `[minLon, minLat, maxLon, maxLat]` around them (omitted when there are none, or their coordinates are not loaded), `data` has the machine-readable details.
+
+### Checker
+
+`error`: the PTv2 proposal marks it mandatory or states it as a rule. `warning`: the proposal recommends it. `info`: not in the proposal (from other wiki pages, PTNA, pt_assistant, JOSM, Osmose, or ours).
+
+An *itinerary way* is a way member with no role or `hail_and_ride` (`forward` and `backward` ways are also walked, and reported by `member_roles`). Two consecutive itinerary ways *connect* when they share a node that is an end node of both; any node of a closed way (roundabout) counts.
+
+| Group | Check | Severity | Rule | `data` |
+|---|---|---|---|---|
+| tags | `required_tags` | error | `type=route` and `route=*` are set | `key` |
+| tags | `recommended_tags` | warning | `name`, `from`, `to` are set; `ref`, `operator`, `network` too unless the route is in a route_master | `key` |
+| tags | `route_master` | warning | the route is a member of a `type=route_master` relation of the file | |
+| tags | `version_tag` | info | `public_transport:version=2` | `value` |
+| tags | `roundtrip` | info | `roundtrip=yes` if and only if the first and last stop are the same object. Skipped with fewer than 2 stops | `value` |
+| tags | `from_to_names` | info | `from` is the `name` of the first stop or platform, `to` of the last. Skipped without `from`/`to` or stop names | `key`, `value`, `stop_name` |
+| members | `member_roles` | error | every role is empty, `hail_and_ride`, `stop`, `stop_entry_only`, `stop_exit_only`, `platform`, `platform_entry_only` or `platform_exit_only` | `role` |
+| members | `member_order` | error | all stops and platforms come before the first itinerary way | |
+| members | `member_types` | error | stops are nodes, itinerary members are ways, a relation is only allowed as a platform | `role`, `type` |
+| members | `has_ways` | error | at least 1 itinerary way | |
+| members | `has_stops` | warning | at least 2 stops, at least one stop member, at least one platform member | `missing`: `stops`, `stop_positions` or `platforms` |
+| members | `stop_platform_pairs` | warning | every stop member is immediately followed by a platform member | |
+| members | `stop_platform_pairs_near` | info | a stop and the platform right after it are at most `max_distance_m` apart | `distance_m` |
+| stops | `stop_tags` | error, warning for a legacy tag | stops have `public_transport=stop_position`, platforms `public_transport=platform` | `role`, `public_transport` |
+| stops | `stop_mode` | warning | a stop_position has `<route>=yes` (`bus=yes` on a bus route) | `key` |
+| stops | `stops_on_ways` | error | every stop node is a node of an itinerary way | |
+| stops | `platforms_off_ways` | error | no platform node is a node of an itinerary way | `way` |
+| stops | `ways_not_platforms` | error | no itinerary way is tagged as a platform | `key`, `value` |
+| stops | `stops_order` | warning | walking the ways in member order, the stops are met in member order. Skipped unless `ways_connected` and `ways_sorted` are ok | |
+| stops | `route_ends_at_stops` | warning | the first way contains the first stop_position and the last way the last one | `end`: `first` or `last` |
+| stops | `stops_near_route` | info | every stop and platform is within `max_distance_m` of the nearest itinerary way | `distance_m` |
+| stops | `entry_exit_roles` | info | the first stop is not `*_exit_only`, the last is not `*_entry_only` | `role` |
+| ways | `ways_connected` | error | the itinerary ways form one group connected through shared nodes; one issue per detached group | `distance_m` |
+| ways | `ways_sorted` | error | every pair of consecutive itinerary ways connects | `reason`: `not_adjacent` or `not_at_way_end` |
+| ways | `oneway_direction` | info | no way is travelled against its one-way direction (never for rail routes) | `oneway` |
+| ways | `way_types` | info | the way fits the mode (`highway`, `railway`, `route=ferry`, `aerialway`) and is not `construction` or `proposed` | `key`, `value` |
+| ways | `way_access` | info | on bus routes, a way closed by `access`, `vehicle` or `motor_vehicle` allows `bus` or `psv` | `key`, `value` |
+
+The checks that need the ways are skipped when `has_ways` failed. A way listed more than once is not an issue.
+
+### Converter
+
+A warning for each workaround that was applied, an error only when no line could be built (the coordinates are then empty). A workaround that is off is `skipped` with reason `disabled`.
+
+| Check | v4 code | Issues |
+|---|---|---|
+| `sorted` | 101 | one |
+| `gaps_joined` | 102 | one per joined gap: the node on each side, `data.distance_m` |
+| `way_removed` | 104 | one: the way left out, `data.length_m` |
+| `group_removed` | 105 | one: the ways left out, `data.length_m` |
+| `duplicates_removed` | 106 | one: the ways listed more than once |
+| `loops_spliced` | was 101 | one per loop: its ways |
+| `spurs_driven_back` | was 101 | one per spur: its ways, `data.length_m` |
+| `broken` | 501 | one, `data.components`: number of disconnected groups |
+
+v4 code 0 is every converter check `ok`; v4 code 103 is `sorted` and `gaps_joined` both `warning`.
 
 ## Run CI linter + recommendations + tests
 
@@ -86,7 +227,7 @@ cargo fmt -- --check && cargo clippy --all-targets -- -D warnings -A clippy::ptr
 
 ## Build pbf test files
 
-`tests/areas.pbf` is built from the hand-written `tests/areas.osm` (administrative areas with outer/inner rings, an exclave, a standalone closed way and a broken ring):
+`tests/areas.pbf` is built from the hand-written `tests/areas.osm` (administrative areas with outer/inner rings, an exclave, a standalone closed way and a broken ring; two bus routes and a route_master):
 
 ```
 osmium cat -f pbf --overwrite -o tests/areas.pbf tests/areas.osm

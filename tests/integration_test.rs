@@ -1,9 +1,43 @@
-use osmptparser::{Area, ParseStatus, Parser};
+use osmptparser::{
+    Area, JoinGaps, Options, OsmType, ParseStatus, Parser, PublicTransport, Report, Status,
+};
+
+/// default options, joining gaps of up to `gap` meters
+fn options(gap: f64) -> Options {
+    let mut options = Options::default();
+    options.convert.as_mut().unwrap().workarounds.join_gaps = Some(JoinGaps { max_gap_m: gap });
+    options
+}
+
+fn ptv2(pbf: &str, cpus: usize, gap: f64) -> Parser {
+    Parser::new_ptv2(pbf, cpus, &options(gap)).unwrap()
+}
+
+fn status(report: &Report, check: &str) -> Status {
+    report.check(check).unwrap().status.clone()
+}
+
+/// the v4 parse status code of a converter report (see the README)
+fn v4_code(pt: &PublicTransport) -> u64 {
+    let converter = pt.converter.as_ref().unwrap();
+    let applied = |check: &str| matches!(status(converter, check), Status::Warning | Status::Error);
+    let reordered = applied("sorted") || applied("loops_spliced") || applied("spurs_driven_back");
+    match () {
+        _ if applied("broken") => 501,
+        _ if applied("duplicates_removed") => 106,
+        _ if applied("group_removed") => 105,
+        _ if applied("way_removed") => 104,
+        _ if applied("gaps_joined") && reordered => 103,
+        _ if applied("gaps_joined") => 102,
+        _ if reordered => 101,
+        _ => 0,
+    }
+}
 
 #[test]
 fn get_public_transports() {
-    let parser = Parser::new_ptv2("tests/test.pbf", 1).unwrap();
-    let ptsvec = parser.get_public_transports(1500_f64);
+    let parser = ptv2("tests/test.pbf", 1, 1500.0);
+    let ptsvec = parser.get_public_transports();
     let mut pts = ptsvec.iter().collect::<Vec<_>>();
     pts.sort_by_key(|a| a.id);
     assert_eq!(pts.len(), 2);
@@ -21,7 +55,7 @@ fn get_public_transports() {
 
 #[test]
 fn get_relation_from_id() {
-    let parser = Parser::new_ptv2("tests/test.pbf", 1).unwrap();
+    let parser = ptv2("tests/test.pbf", 1, 150.0);
     let relation = parser.get_relation_from_id(85965).unwrap();
     assert_eq!(relation.id, 85965);
     assert_eq!(relation.tags["name"], "Trolebus Quitumbe => La Y");
@@ -103,7 +137,7 @@ fn relation_members_keep_their_roles() {
         vec![(2, "outer"), (3, "inner"), (1, "outer")]
     );
 
-    let parser = Parser::new_ptv2("tests/areas.pbf", 1).unwrap();
+    let parser = ptv2("tests/areas.pbf", 1, 150.0);
     let bus = parser.get_relation_from_id(400).unwrap();
     assert_eq!(bus.stops.len(), 1);
     assert_eq!(bus.stops[0].role, "stop");
@@ -125,9 +159,8 @@ fn results_are_sorted_by_id_whatever_the_thread_count() {
     assert_eq!(ids(1), ids(3));
 
     let pt_ids = |cpus| {
-        Parser::new_ptv2("tests/test.pbf", cpus)
-            .unwrap()
-            .get_public_transports(1500_f64)
+        ptv2("tests/test.pbf", cpus, 1500.0)
+            .get_public_transports()
             .iter()
             .map(|p| p.id)
             .collect::<Vec<_>>()
@@ -138,15 +171,15 @@ fn results_are_sorted_by_id_whatever_the_thread_count() {
 
 #[test]
 fn get_public_transports_skips_platform_way_members() {
-    let parser = Parser::new_ptv2("tests/areas.pbf", 1).unwrap();
-    let pts = parser.get_public_transports(500.0);
+    let parser = ptv2("tests/areas.pbf", 1, 500.0);
+    let pts = parser.get_public_transports();
     assert_eq!(pts.iter().map(|p| p.id).collect::<Vec<_>>(), vec![400, 500]);
 
     // route 400: ways 1 + 2 form a closed ring around the province, way 8 is a
     // platform area beside the road and must not be chained in
     let bus = &pts[0];
     assert_eq!(bus.tags["name"], "Bus");
-    assert_eq!(bus.parse_status, ParseStatus::Ok);
+    assert_eq!(v4_code(bus), 0);
     assert_eq!(bus.geometry.len(), 1);
     assert_eq!(bus.geometry[0].len(), 5);
     assert!(!has_point(&bus.geometry[0], (0.4, 0.0001)));
@@ -165,7 +198,7 @@ fn get_public_transports_skips_platform_way_members() {
 
     // route 500: the first member is in the middle of the chain
     let out_of_order = &pts[1];
-    assert_eq!(out_of_order.parse_status, ParseStatus::Sorted);
+    assert_eq!(v4_code(out_of_order), 101);
     assert_eq!(out_of_order.geometry.len(), 1);
     assert_eq!(out_of_order.geometry[0].len(), 6);
     assert!(has_point(&out_of_order.geometry[0], (0.0, 6.0)));
@@ -177,11 +210,11 @@ fn get_public_transports_joins_the_original_sort_before_the_resort() {
     // r1904069 (bus, Mexico) as of 2026-11: no platform ways, the chain has gaps
     // and only joins in the order given by the greedy sort from the first way;
     // the resort from a free endpoint must not replace it (it came out Broken)
-    let parser = Parser::new_ptv2("tests/r1904069.pbf", 1).unwrap();
-    let pts = parser.get_public_transports(500.0);
+    let parser = ptv2("tests/r1904069.pbf", 1, 500.0);
+    let pts = parser.get_public_transports();
     assert_eq!(pts.len(), 1);
     assert_eq!(pts[0].id, 1904069);
-    assert_eq!(pts[0].parse_status, ParseStatus::JoinedSorted);
+    assert_eq!(v4_code(&pts[0]), 103);
     assert_eq!(pts[0].geometry.len(), 1);
 }
 
@@ -190,11 +223,11 @@ fn get_public_transports_splices_a_loop_listed_apart_from_the_route() {
     // r16408906 (bus, Neuquén) version 19: the turnaround loop at the end of the
     // out-and-back stem near the start is listed after the last way, and 3 ways
     // before the end are missing (a gap within tolerance)
-    let parser = Parser::new_ptv2("tests/r16408906.pbf", 1).unwrap();
-    let pts = parser.get_public_transports(500.0);
+    let parser = ptv2("tests/r16408906.pbf", 1, 500.0);
+    let pts = parser.get_public_transports();
     assert_eq!(pts.len(), 1);
     assert_eq!(pts[0].id, 16408906);
-    assert_eq!(pts[0].parse_status, ParseStatus::JoinedSorted);
+    assert_eq!(v4_code(&pts[0]), 103);
     assert_eq!(pts[0].geometry.len(), 1);
 }
 
@@ -202,11 +235,11 @@ fn get_public_transports_splices_a_loop_listed_apart_from_the_route() {
 fn get_public_transports_sorts_from_any_piece_when_the_greedy_walk_strands_some() {
     // r5317321 (bus, Línea 9A) version 11: nearest-neighbour sorts from the first
     // way and from the first free endpoint both leave pieces beyond the gap tolerance
-    let parser = Parser::new_ptv2("tests/r5317321.pbf", 1).unwrap();
-    let pts = parser.get_public_transports(500.0);
+    let parser = ptv2("tests/r5317321.pbf", 1, 500.0);
+    let pts = parser.get_public_transports();
     assert_eq!(pts.len(), 1);
     assert_eq!(pts[0].id, 5317321);
-    assert_eq!(pts[0].parse_status, ParseStatus::JoinedSorted);
+    assert_eq!(v4_code(&pts[0]), 103);
     assert_eq!(pts[0].geometry.len(), 1);
 }
 
@@ -214,11 +247,11 @@ fn get_public_transports_sorts_from_any_piece_when_the_greedy_walk_strands_some(
 fn get_public_transports_drives_a_stem_listed_once_out_and_back() {
     // r15671171 (bus, Línea 4) version 13: the stem to the loop at the far end is
     // listed once, so the route forks where the loop starts
-    let parser = Parser::new_ptv2("tests/r15671171.pbf", 1).unwrap();
-    let pts = parser.get_public_transports(500.0);
+    let parser = ptv2("tests/r15671171.pbf", 1, 500.0);
+    let pts = parser.get_public_transports();
     assert_eq!(pts.len(), 1);
     assert_eq!(pts[0].id, 15671171);
-    assert_eq!(pts[0].parse_status, ParseStatus::Sorted);
+    assert_eq!(v4_code(&pts[0]), 101);
     assert_eq!(pts[0].geometry.len(), 1);
 }
 
@@ -226,10 +259,315 @@ fn get_public_transports_drives_a_stem_listed_once_out_and_back() {
 fn get_public_transports_keeps_the_shorter_jumps_when_splicing_a_loop_still_joins_gaps() {
     // r5401980 (bus, line 40, Donostia) version 55: its roundabouts splice in,
     // but the spliced line jumps two 360 m gaps the listed order does not
-    let parser = Parser::new_ptv2("tests/r5401980.pbf", 1).unwrap();
-    let pts = parser.get_public_transports(500.0);
+    let parser = ptv2("tests/r5401980.pbf", 1, 500.0);
+    let pts = parser.get_public_transports();
     assert_eq!(pts.len(), 1);
     assert_eq!(pts[0].id, 5401980);
-    assert_eq!(pts[0].parse_status, ParseStatus::Joined);
+    assert_eq!(v4_code(&pts[0]), 102);
     assert_eq!(pts[0].geometry.len(), 1);
+}
+
+#[test]
+fn default_options_give_the_geometry_and_status_of_v4_3_1() {
+    // tests/v4.3.1.json: what v4.3.1 gave for every fixture with `--gap 150`
+    let expected = std::fs::read_to_string("tests/v4.3.1.json").unwrap();
+    let expected: serde_json::Value = serde_json::from_str(&expected).unwrap();
+    let mut routes = 0;
+    for (pbf, expected) in expected.as_object().unwrap() {
+        let path = format!("tests/{}", pbf);
+        let parser = Parser::new_ptv2(&path, 1, &Options::default()).unwrap();
+        let pts = parser.get_public_transports();
+        let expected = expected.as_array().unwrap();
+        assert_eq!(pts.len(), expected.len(), "{}", pbf);
+        for (pt, expected) in pts.iter().zip(expected) {
+            assert_eq!(pt.id, expected["id"].as_u64().unwrap());
+            assert_eq!(v4_code(pt), expected["code"].as_u64().unwrap(), "{}", pt.id);
+            let geometry: Vec<Vec<(f64, f64)>> =
+                serde_json::from_value(expected["coordinates"].clone()).unwrap();
+            assert_eq!(pt.geometry.len(), geometry.len(), "{}", pt.id);
+            for (line, expected) in pt.geometry.iter().zip(&geometry) {
+                assert_eq!(line.len(), expected.len(), "{}", pt.id);
+                // serde_json reads floats to within one unit in the last place
+                let same = |a: f64, b: f64| (a - b).abs() < 1e-12;
+                let mut points = line.iter().zip(expected);
+                assert!(
+                    points.all(|(a, b)| same(a.0, b.0) && same(a.1, b.1)),
+                    "{}",
+                    pt.id
+                );
+            }
+            routes += 1;
+        }
+    }
+    assert_eq!(routes, 9);
+}
+
+#[test]
+fn options_from_an_empty_json_are_the_defaults() {
+    let from_json = Options::from_json("{}").unwrap();
+    assert_eq!(from_json, Options::default());
+    assert!(Options::from_json(r#"{"gap": 150}"#).is_err());
+}
+
+#[test]
+fn modes_are_the_routes_loaded() {
+    let ids = |modes: &[&str]| {
+        let options = Options {
+            modes: modes.iter().map(|m| m.to_string()).collect(),
+            ..Options::default()
+        };
+        let parser = Parser::new_ptv2("tests/test.pbf", 1, &options).unwrap();
+        let pts = parser.get_public_transports();
+        pts.iter().map(|p| p.id).collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&["bus"]), vec![2030162]);
+    assert_eq!(ids(&["trolleybus"]), vec![85965]);
+    assert_eq!(ids(&["ferry"]), Vec::<u64>::new());
+}
+
+#[test]
+fn relation_members_keep_their_order_across_types() {
+    let parser = ptv2("tests/areas.pbf", 1, 150.0);
+    let bus = parser.get_relation_from_id(400).unwrap();
+    let members: Vec<_> = bus
+        .members
+        .iter()
+        .map(|m| (m.osm_type, m.id, m.role.as_str()))
+        .collect();
+    assert_eq!(
+        members,
+        vec![
+            (OsmType::Node, 61, "stop"),
+            (OsmType::Relation, 200, "platform"),
+            (OsmType::Way, 8, "platform"),
+            (OsmType::Way, 1, ""),
+            (OsmType::Way, 2, ""),
+        ]
+    );
+    // relation 600 is a route_master with the route 400
+    assert!(bus.in_route_master);
+    assert!(!parser.get_relation_from_id(500).unwrap().in_route_master);
+    assert!(parser.get_relation_from_id(600).is_none());
+}
+
+#[test]
+fn checker_reports_every_check_in_order() {
+    let pts = ptv2("tests/areas.pbf", 1, 150.0).get_public_transports();
+    let (bus, out_of_order) = (&pts[0], &pts[1]);
+    let checker = bus.checker.as_ref().unwrap();
+    let ids: Vec<&str> = checker.checks.iter().map(|c| c.check).collect();
+    let expected: Vec<&str> = osmptparser::checker::CHECKS.iter().map(|c| c.0).collect();
+    assert_eq!(ids, expected);
+    assert_eq!(status(checker, "route_master"), Status::Ok);
+    assert_eq!(status(checker, "ways_sorted"), Status::Ok);
+    assert_eq!(status(checker, "version_tag"), Status::Info);
+    // a stop position and two platforms
+    assert_eq!(status(checker, "has_stops"), Status::Ok);
+
+    // the same problem shows on both sides: a checker error and a converter warning
+    let checker = out_of_order.checker.as_ref().unwrap();
+    assert_eq!(status(checker, "route_master"), Status::Warning);
+    assert_eq!(status(checker, "has_stops"), Status::Warning);
+    assert_eq!(status(checker, "ways_connected"), Status::Ok);
+    assert_eq!(status(checker, "ways_sorted"), Status::Error);
+    let reason = Status::Skipped("ways_sorted failed".to_string());
+    assert_eq!(status(checker, "stops_order"), reason);
+    let converter = out_of_order.converter.as_ref().unwrap();
+    assert_eq!(status(converter, "sorted"), Status::Warning);
+    assert!(converter.issues_of("sorted").all(|i| i.elements.is_empty()));
+}
+
+#[test]
+fn converter_reports_the_workarounds_it_needed() {
+    let codes = |pt: &PublicTransport| -> Vec<Option<u64>> {
+        let converter = pt.converter.as_ref().unwrap();
+        converter.checks.iter().map(|c| c.code).collect()
+    };
+    let code = Some;
+    let all = vec![
+        code(101),
+        code(102),
+        code(104),
+        code(105),
+        code(106),
+        None,
+        None,
+        code(501),
+    ];
+
+    // a group of ways is left out
+    let pts = ptv2("tests/r16408906.pbf", 1, 150.0).get_public_transports();
+    assert_eq!(codes(&pts[0]), all);
+    let converter = pts[0].converter.as_ref().unwrap();
+    assert_eq!(status(converter, "group_removed"), Status::Warning);
+    let removed: Vec<_> = converter.issues_of("group_removed").collect();
+    assert_eq!(removed.len(), 1);
+    assert!(!removed[0].elements.is_empty());
+    assert!(removed[0]
+        .elements
+        .iter()
+        .all(|e| e.osm_type == OsmType::Way));
+    assert!(removed[0].data["length_m"].as_f64().unwrap() > 0.0);
+    assert!(removed[0].bbox.is_some());
+
+    // gaps are joined: one issue per gap, with the node on each side
+    let pts = ptv2("tests/r5401980.pbf", 1, 500.0).get_public_transports();
+    let converter = pts[0].converter.as_ref().unwrap();
+    assert_eq!(status(converter, "gaps_joined"), Status::Warning);
+    let gaps: Vec<_> = converter.issues_of("gaps_joined").collect();
+    assert!(!gaps.is_empty());
+    for gap in gaps {
+        let types: Vec<_> = gap.elements.iter().map(|e| e.osm_type).collect();
+        assert_eq!(types, vec![OsmType::Node, OsmType::Node]);
+        let distance = gap.data["distance_m"].as_f64().unwrap();
+        assert!(distance > 0.0 && distance < 500.0, "{}", distance);
+    }
+
+    // a loop is spliced in
+    let pts = ptv2("tests/r16408906.pbf", 1, 500.0).get_public_transports();
+    let converter = pts[0].converter.as_ref().unwrap();
+    assert_eq!(status(converter, "loops_spliced"), Status::Warning);
+    let mut loops = converter.issues_of("loops_spliced");
+    assert!(loops.all(|i| !i.elements.is_empty()));
+
+    // a stem is driven out and back
+    let pts = ptv2("tests/r15671171.pbf", 1, 500.0).get_public_transports();
+    let converter = pts[0].converter.as_ref().unwrap();
+    assert_eq!(status(converter, "spurs_driven_back"), Status::Warning);
+    let spurs: Vec<_> = converter.issues_of("spurs_driven_back").collect();
+    assert_eq!(spurs.len(), 1);
+    assert!(!spurs[0].elements.is_empty());
+    assert!(spurs[0].data["length_m"].as_f64().unwrap() > 0.0);
+
+    // ways listed more than once are used once
+    let pts = ptv2("tests/r5317321.pbf", 1, 150.0).get_public_transports();
+    let converter = pts[0].converter.as_ref().unwrap();
+    assert_eq!(status(converter, "duplicates_removed"), Status::Warning);
+    let duplicates: Vec<_> = converter.issues_of("duplicates_removed").collect();
+    assert_eq!(duplicates.len(), 1);
+    assert!(!duplicates[0].elements.is_empty());
+
+    // no line: an error with the number of disconnected groups, and no coordinates
+    let pts = ptv2("tests/test.pbf", 1, 150.0).get_public_transports();
+    let converter = pts[0].converter.as_ref().unwrap();
+    assert_eq!(status(converter, "broken"), Status::Error);
+    let broken: Vec<_> = converter.issues_of("broken").collect();
+    assert_eq!(broken.len(), 1);
+    assert!(broken[0].elements.is_empty());
+    assert!(broken[0].data["components"].as_u64().unwrap() > 1);
+    assert!(pts[0].geometry.is_empty());
+}
+
+#[test]
+fn a_workaround_switched_off_is_skipped_and_not_used() {
+    let disabled = Status::Skipped("disabled".to_string());
+    let convert = |pbf: &str, workarounds: &str| {
+        let json = format!(r#"{{"convert": {{"workarounds": {}}}}}"#, workarounds);
+        let options = Options::from_json(&json).unwrap();
+        let parser = Parser::new_ptv2(pbf, 1, &options).unwrap();
+        parser.get_public_transports().remove(0)
+    };
+
+    // r15671171 needs its stem driven back
+    let pt = convert("tests/r15671171.pbf", r#"{"drive_back_spurs": false}"#);
+    let converter = pt.converter.as_ref().unwrap();
+    assert_eq!(status(converter, "spurs_driven_back"), disabled);
+    assert_ne!(v4_code(&pt), 101);
+    let pt = convert(
+        "tests/r15671171.pbf",
+        r#"{"drive_back_spurs": {"max_length_share": 0.001}}"#,
+    );
+    assert_eq!(
+        status(pt.converter.as_ref().unwrap(), "spurs_driven_back"),
+        Status::Ok
+    );
+
+    // r16408906 with a gap of 150 m needs a group of ways left out
+    let pt = convert("tests/r16408906.pbf", r#"{"remove_ways": false}"#);
+    let converter = pt.converter.as_ref().unwrap();
+    assert_eq!(status(converter, "way_removed"), disabled);
+    assert_eq!(status(converter, "group_removed"), disabled);
+    let pt = convert(
+        "tests/r16408906.pbf",
+        r#"{"remove_ways": {"max_length_share": 0.0001}}"#,
+    );
+    assert_eq!(
+        status(pt.converter.as_ref().unwrap(), "group_removed"),
+        Status::Ok
+    );
+
+    // r5317321 needs its duplicates removed
+    let pt = convert("tests/r5317321.pbf", r#"{"remove_duplicates": false}"#);
+    let converter = pt.converter.as_ref().unwrap();
+    assert_eq!(status(converter, "duplicates_removed"), disabled);
+
+    // r5401980 needs gaps joined
+    let pt = convert("tests/r5401980.pbf", r#"{"join_gaps": false}"#);
+    let converter = pt.converter.as_ref().unwrap();
+    assert_eq!(status(converter, "gaps_joined"), disabled);
+    assert_eq!(status(converter, "broken"), Status::Error);
+
+    // with every workaround off the ways are only chained as listed
+    let off = r#"{"sort": false, "join_gaps": false, "remove_ways": false,
+        "remove_duplicates": false, "splice_loops": false, "drive_back_spurs": false}"#;
+    let pt = convert("tests/test.pbf", off);
+    let converter = pt.converter.as_ref().unwrap();
+    for check in &converter.checks[..7] {
+        assert_eq!(check.status, disabled, "{}", check.check);
+    }
+    let options = Options::from_json(&format!(r#"{{"convert": {{"workarounds": {}}}}}"#, off));
+    let parser = Parser::new_ptv2("tests/areas.pbf", 1, &options.unwrap()).unwrap();
+    let pts = parser.get_public_transports();
+    // route 400 is listed in order, route 500 is not
+    assert_eq!(v4_code(&pts[0]), 0);
+    assert_eq!(pts[0].geometry.len(), 1);
+    assert_eq!(v4_code(&pts[1]), 501);
+}
+
+#[test]
+fn check_and_convert_can_be_switched_off() {
+    let run = |json: &str| {
+        let options = Options::from_json(json).unwrap();
+        let parser = Parser::new_ptv2("tests/areas.pbf", 1, &options).unwrap();
+        parser.get_public_transports().remove(0)
+    };
+    let geojson = |pt: &PublicTransport| -> serde_json::Value {
+        serde_json::from_str(&pt.to_geojson()).unwrap()
+    };
+
+    let pt = run("{}");
+    let json = geojson(&pt);
+    let properties = json["properties"].as_object().unwrap();
+    assert!(!properties.contains_key("parse_status"));
+    assert_eq!(
+        properties["checker"]["checks"].as_array().unwrap().len(),
+        27
+    );
+    assert_eq!(
+        properties["converter"]["checks"].as_array().unwrap().len(),
+        8
+    );
+    assert_eq!(json["features"][0]["geometry"]["type"], "LineString");
+    let issue = &properties["checker"]["issues"][0];
+    for key in ["check", "group", "severity", "message", "elements", "data"] {
+        assert!(issue.get(key).is_some(), "{}", key);
+    }
+
+    let pt = run(r#"{"convert": false}"#);
+    assert!(pt.converter.is_none() && pt.checker.is_some());
+    assert!(pt.geometry.is_empty());
+    let json = geojson(&pt);
+    assert!(json["properties"].get("converter").is_none());
+    assert!(json["features"][0]["geometry"].is_null());
+    assert_eq!(json["features"][1]["features"].as_array().unwrap().len(), 1);
+
+    let pt = run(r#"{"check": false}"#);
+    assert!(pt.checker.is_none() && pt.converter.is_some());
+    assert!(geojson(&pt)["properties"].get("checker").is_none());
+
+    let pt = run(r#"{"check": {"version_tag": false}}"#);
+    let checker = pt.checker.as_ref().unwrap();
+    let disabled = Status::Skipped("disabled".to_string());
+    assert_eq!(status(checker, "version_tag"), disabled);
+    assert_eq!(checker.issues_of("version_tag").count(), 0);
 }

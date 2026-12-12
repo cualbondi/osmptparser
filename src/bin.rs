@@ -1,4 +1,5 @@
 extern crate num_cpus;
+use osmptparser::Options;
 use osmptparser::ParseStatus;
 use osmptparser::Parser;
 use structopt::StructOpt;
@@ -31,13 +32,33 @@ struct Cli {
     #[structopt(short = "c", long = "cpus", default_value = "0")]
     cpus: usize,
 
-    /// Gap tolerance
+    /// Gap tolerance, for areas
+    /// (with filter-ptv2 use --config: convert.workarounds.join_gaps.max_gap_m)
     /// When joining ways, the maximum distance between the end of one way and the start of the next way
     ///   to consider them as one continuous way.
     /// Unit: meters
     /// Defaults to 150m
-    #[structopt(short = "g", long = "gap", default_value = "150.0")]
-    gap: f64,
+    #[structopt(short = "g", long = "gap")]
+    gap: Option<f64>,
+
+    /// Path to a JSON file with the options of filter-ptv2:
+    /// which modes to load, what to check and which workarounds the converter may use.
+    /// Defaults to everything on (the same as a file with "{}"). See the README
+    #[structopt(long = "config", parse(from_os_str))]
+    config: Option<std::path::PathBuf>,
+}
+
+fn invalid_input(message: String) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidInput, message)
+}
+
+/// the options of filter-ptv2: the ones in the `config` file, or the defaults
+fn ptv2_options(config: Option<&std::path::PathBuf>) -> std::io::Result<Options> {
+    let Some(path) = config else {
+        return Ok(Options::default());
+    };
+    let json = std::fs::read_to_string(path)?;
+    Options::from_json(&json).map_err(|e| invalid_input(format!("{}: {}", path.display(), e)))
 }
 
 fn main() -> std::io::Result<()> {
@@ -49,10 +70,18 @@ fn main() -> std::io::Result<()> {
     };
     let input_filename = &args.filename.into_os_string().into_string().unwrap();
     if args.filter_ptv2 {
-        let parser = Parser::new_ptv2(input_filename, cpus)?;
+        if args.gap.is_some() {
+            return Err(invalid_input(
+                "--gap only applies to areas. With --filter-ptv2 use --config <file.json> \
+                 and set convert.workarounds.join_gaps.max_gap_m in it"
+                    .to_string(),
+            ));
+        }
+        let options = ptv2_options(args.config.as_ref())?;
+        let parser = Parser::new_ptv2(input_filename, cpus, &options)?;
         println!("[");
         let mut first = true;
-        for pt in parser.get_public_transports(args.gap) {
+        for pt in parser.get_public_transports() {
             if !first {
                 println!(",");
             } else {
@@ -62,10 +91,15 @@ fn main() -> std::io::Result<()> {
         }
         print!("]");
     } else {
+        if args.config.is_some() {
+            return Err(invalid_input(
+                "--config only applies to --filter-ptv2".to_string(),
+            ));
+        }
         let parser = Parser::new(input_filename, cpus, args.filter)?;
         println!("[");
         let mut first = true;
-        for area in parser.get_areas(args.gap) {
+        for area in parser.get_areas(args.gap.unwrap_or(150.0)) {
             if area.parse_status != ParseStatus::Ok {
                 continue;
             }
