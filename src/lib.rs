@@ -1,11 +1,17 @@
 mod parser;
+pub use parser::checker;
+pub use parser::options::{
+    CheckOptions, ConvertOptions, DriveBackSpurs, JoinGaps, Options, RemoveWays, Workarounds,
+};
 pub use parser::parse_status::ParseStatus;
 pub use parser::relation::is_itinerary_role;
 pub use parser::relation::Area;
+pub use parser::relation::Member;
 pub use parser::relation::Node;
 pub use parser::relation::PublicTransport;
 pub use parser::relation::Relation;
 pub use parser::relation::Tags;
 pub use parser::relation::Way;
+pub use parser::report::{Check, Element, Issue, OsmType, Report, Severity, Status};
 pub use parser::Parser;
 pub use parser::ParserRelationIterator;

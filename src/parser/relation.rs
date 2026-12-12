@@ -3,7 +3,10 @@ use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use super::converter;
+use super::options::{JoinGaps, Workarounds};
 use super::parse_status::ParseStatus;
+use super::report::{OsmType, Report};
 
 /// Shared, cheaply-cloneable map of OSM tags / metadata.
 /// Wrapped in `Arc` so materializing relations/ways/nodes from the cache
@@ -49,8 +52,23 @@ pub struct Relation {
     pub info: Tags,
     pub ways: Vec<Way>,
     pub stops: Vec<Node>,
+    /// every member of the relation, in the order they are listed
+    pub members: Vec<Member>,
+    /// whether the relation is a member of a `type=route_master` relation of the file
+    pub in_route_master: bool,
 }
 
+/// A member of a relation as listed in it. The way or node itself is in the `ways` or
+/// `stops` of the relation when the file has it; relation members are not loaded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Member {
+    pub osm_type: OsmType,
+    pub id: u64,
+    pub role: String,
+}
+
+/// the pieces of a route with its loops spliced in, and those loops
+type Spliced = (Vec<Vec<Node>>, Vec<Vec<Node>>);
 type LonLat = (f64, f64);
 /// closed ring of coordinates (first == last)
 type Ring = Vec<LonLat>;
@@ -68,10 +86,13 @@ pub struct PublicTransport {
     pub info: Tags,
     /// stop nodes of the public transport relation with latlng and internal tags
     pub stops: Vec<Node>,
-    /// geometry (linestring/multilinestring), best effort fixed
+    /// geometry (linestring/multilinestring), best effort fixed. Empty when the converter
+    /// is switched off or could not build a line
     pub geometry: Vec<Vec<LonLat>>,
-    /// parse status, info on workarounds applied when parsing to fix semi-broken osm route
-    pub parse_status: ParseStatus,
+    /// is the relation mapped as PTv2 asks; `None` when the checker is switched off
+    pub checker: Option<Report>,
+    /// workarounds applied to build the geometry; `None` when the converter is switched off
+    pub converter: Option<Report>,
 }
 
 /// Area simple model
@@ -324,7 +345,7 @@ fn way_with_free_endpoint(ways: &[Vec<Node>]) -> Option<usize> {
 }
 
 /// calculate haversine distance between two nodes
-fn dist_haversine(p1: &Node, p2: &Node) -> f64 {
+pub(super) fn dist_haversine(p1: &Node, p2: &Node) -> f64 {
     let lon1 = p1.lon;
     let lat1 = p1.lat;
     let lon2 = p2.lon;
@@ -347,29 +368,36 @@ fn dist_haversine(p1: &Node, p2: &Node) -> f64 {
 /// - This is not "expected". We are trying to fix the way now
 /// - This is not done by ST_LineMerge()
 /// - I'm not sure if this conserves the direction from first to last
-fn join_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> Vec<Vec<Node>> {
+fn join_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, Vec<(Node, Node)>) {
     let mut joined = vec![ways[0].clone()];
+    // the nodes on each side of the gaps that were joined
+    let mut gaps = Vec::new();
     for w in &ways[1..] {
         let last = joined.last_mut().unwrap();
         let last_end = &last[last.len() - 1];
-        if dist_haversine(last_end, &w[0]) < tolerance {
+        let (w_start, w_end) = (&w[0], &w[w.len() - 1]);
+        if dist_haversine(last_end, w_start) < tolerance {
+            gaps.push((last_end.clone(), w_start.clone()));
             last.extend_from_slice(w);
-        } else if dist_haversine(last_end, &w[w.len() - 1]) < tolerance {
+        } else if dist_haversine(last_end, w_end) < tolerance {
+            gaps.push((last_end.clone(), w_end.clone()));
             last.extend(w.iter().rev().cloned());
-        } else if dist_haversine(&last[0], &w[0]) < tolerance {
+        } else if dist_haversine(&last[0], w_start) < tolerance {
+            gaps.push((last[0].clone(), w_start.clone()));
             last.reverse();
             last.extend_from_slice(w);
-        } else if dist_haversine(&last[0], &w[w.len() - 1]) < tolerance {
+        } else if dist_haversine(&last[0], w_end) < tolerance {
+            gaps.push((last[0].clone(), w_end.clone()));
             last.reverse();
             last.extend(w.iter().rev().cloned());
         } else {
             joined.push(w.clone());
         }
     }
-    joined
+    (joined, gaps)
 }
 
-fn way_length(way: &[Node]) -> f64 {
+pub(super) fn way_length(way: &[Node]) -> f64 {
     way.windows(2).map(|w| dist_haversine(&w[0], &w[1])).sum()
 }
 
@@ -378,14 +406,14 @@ fn way_length(way: &[Node]) -> f64 {
 /// another piece at the first node they share, so the route leaves its path,
 /// goes round the loop and continues from the same node. Shorter loops (in metres) go first,
 /// so a detour is spliced into a circular route and not the other way round, and
-/// a loop goes after the loops already spliced at the same node. `None` when no
-/// closed piece touches another one.
-fn splice_loops(pieces: &[Vec<Node>]) -> Option<Vec<Vec<Node>>> {
+/// a loop goes after the loops already spliced at the same node. Returns the pieces
+/// and the loops spliced into them. `None` when no closed piece touches another one.
+fn splice_loops(pieces: &[Vec<Node>]) -> Option<Spliced> {
     if !pieces.iter().any(|p| is_closed(p)) {
         return None;
     }
     let mut pieces = pieces.to_vec();
-    let mut spliced = false;
+    let mut spliced = Vec::new();
     'splice: loop {
         let mut rings: Vec<(usize, f64)> = (0..pieces.len())
             .filter(|&r| is_closed(&pieces[r]))
@@ -416,58 +444,114 @@ fn splice_loops(pieces: &[Vec<Node>]) -> Option<Vec<Vec<Node>>> {
                     let tail = pieces[t].split_off(j + 1);
                     pieces[t].extend_from_slice(&rotated[1..]);
                     pieces[t].extend(tail);
-                    spliced = true;
+                    spliced.push(rotated);
                     continue 'splice;
                 }
             }
         }
         break;
     }
-    if spliced {
-        Some(pieces)
-    } else {
+    if spliced.is_empty() {
         None
+    } else {
+        Some((pieces, spliced))
     }
 }
 
-fn sort_and_join(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
+/// A line built from the ways of a route, and what was done to build it
+pub(super) struct Line {
+    pub(super) ways: Vec<Vec<Node>>,
+    pub(super) status: ParseStatus,
+    /// whether the ways were reordered
+    pub(super) sorted: bool,
+    /// the nodes on each side of the gaps that were joined
+    pub(super) gaps: Vec<(Node, Node)>,
+    /// loops listed apart from the route that were spliced into it
+    pub(super) loops: Vec<Vec<Node>>,
+    /// dead ends driven out and back, from the dead end to the junction, and their length
+    pub(super) spurs: Vec<(Vec<Node>, f64)>,
+    /// index of the ways that were left out
+    pub(super) removed: Vec<usize>,
+}
+
+impl Line {
+    fn new(ways: Vec<Vec<Node>>, status: ParseStatus) -> Self {
+        Line {
+            ways,
+            sorted: matches!(status, ParseStatus::Sorted | ParseStatus::JoinedSorted),
+            status,
+            gaps: Vec::new(),
+            loops: Vec::new(),
+            spurs: Vec::new(),
+            removed: Vec::new(),
+        }
+    }
+
+    fn broken() -> Self {
+        Line::new(Vec::new(), ParseStatus::Broken)
+    }
+
+    fn joined((ways, gaps): (Vec<Vec<Node>>, Vec<(Node, Node)>), status: ParseStatus) -> Self {
+        Line {
+            gaps,
+            ..Line::new(ways, status)
+        }
+    }
+
+    fn is_broken(&self) -> bool {
+        self.status == ParseStatus::Broken
+    }
+
+    fn length(&self) -> f64 {
+        self.ways.iter().map(|w| way_length(w)).sum()
+    }
+}
+
+/// `tolerance` is the longest gap to join here (0 for none): `workarounds.join_gaps`
+/// is only tried once no line is found without joining
+fn sort_and_join(ways: &Vec<Vec<Node>>, tolerance: f64, workarounds: &Workarounds) -> Line {
     if ways.is_empty() {
-        return (Vec::new(), ParseStatus::Broken);
+        return Line::broken();
     }
     let passed = first_pass(ways);
     if passed.len() == 1 {
-        return (passed, ParseStatus::Ok);
+        return Line::new(passed, ParseStatus::Ok);
     }
-    let sorted = sort_ways(&passed, 0);
-    let sorted_passed = first_pass(&sorted);
-    if sorted_passed.len() == 1 {
-        return (sorted_passed, ParseStatus::Sorted);
+    let sorted = workarounds.sort.then(|| sort_ways(&passed, 0));
+    let sorted_passed = sorted.as_ref().map(first_pass);
+    if sorted_passed.as_ref().is_some_and(|s| s.len() == 1) {
+        return Line::new(sorted_passed.unwrap(), ParseStatus::Sorted);
     }
     // the greedy nearest-neighbour walk from the first way never reaches the
     // other side when that way is in the middle of the route: retry from a way
     // that has a free endpoint, which is where a chain can start
     let resorted = way_with_free_endpoint(&passed)
-        .filter(|&i| i != 0)
+        .filter(|&i| i != 0 && workarounds.sort)
         .map(|start| sort_ways(&passed, start));
     if let Some(resorted) = &resorted {
         let resorted_passed = first_pass(resorted);
         if resorted_passed.len() == 1 {
-            return (resorted_passed, ParseStatus::Sorted);
+            return Line::new(resorted_passed, ParseStatus::Sorted);
         }
     }
     // a loop listed apart from the route (it is entered from the middle of the
     // chain, so no sort can put it in place): splice it in and start over. Its
     // ways may only close into a loop once sorted
     let mut spliced = None;
-    for pieces in [&passed, &sorted_passed] {
-        if let Some(pieces) = splice_loops(pieces) {
-            let (f_ways, f_status) = sort_and_join(&pieces, tolerance);
-            if f_status != ParseStatus::Broken {
-                let f_status = ParseStatus::Sorted.combine(f_status);
-                if f_status == ParseStatus::Sorted {
-                    return (f_ways, f_status);
+    let splice_into = std::iter::once(&passed)
+        .chain(&sorted_passed)
+        .filter(|_| workarounds.splice_loops);
+    for pieces in splice_into {
+        if let Some((pieces, mut loops)) = splice_loops(pieces) {
+            let mut line = sort_and_join(&pieces, tolerance, workarounds);
+            if !line.is_broken() {
+                loops.append(&mut line.loops);
+                line.loops = loops;
+                line.status = ParseStatus::Sorted.combine(line.status);
+                if line.status == ParseStatus::Sorted {
+                    return line;
                 }
-                spliced = Some((f_ways, f_status));
+                spliced = Some(line);
                 break;
             }
         }
@@ -475,34 +559,33 @@ fn sort_and_join(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, Pars
     // join the original sort first so a route that joined before keeps joining,
     // then the resort as a last resort
     let joined = if tolerance > 0.0 {
-        let mut joins = vec![
-            (&passed, ParseStatus::Joined),
-            (&sorted, ParseStatus::JoinedSorted),
-        ];
+        let mut joins = vec![(&passed, ParseStatus::Joined)];
+        if let Some(sorted) = &sorted {
+            joins.push((sorted, ParseStatus::JoinedSorted));
+        }
         if let Some(resorted) = &resorted {
             joins.push((resorted, ParseStatus::JoinedSorted));
         }
         joins
             .into_iter()
-            .map(|(w, status)| (join_ways(w, tolerance), status))
-            .find(|(j, _)| j.len() == 1)
+            .map(|(w, status)| Line::joined(join_ways(w, tolerance), status))
+            .find(|j| j.ways.len() == 1)
     } else {
         None
     };
     // both jump over gaps: keep the shorter line, i.e. the shorter jumps
-    let length = |ways: &[Vec<Node>]| -> f64 { ways.iter().map(|w| way_length(w)).sum() };
     match (spliced, joined) {
-        (Some(s), Some(j)) if length(&s.0) < length(&j.0) => s,
+        (Some(s), Some(j)) if s.length() < j.length() => s,
         (_, Some(j)) => j,
         (Some(s), None) => s,
-        (None, None) => (Vec::new(), ParseStatus::Broken),
+        (None, None) => Line::broken(),
     }
 }
 
-fn sort_from_any_start(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
-    let (f_ways, f_status) = sort_and_join(ways, tolerance);
-    if f_status != ParseStatus::Broken || ways.is_empty() {
-        return (f_ways, f_status);
+fn sort_from_any_start(ways: &Vec<Vec<Node>>, tolerance: f64, workarounds: &Workarounds) -> Line {
+    let found = sort_and_join(ways, tolerance, workarounds);
+    if !found.is_broken() || ways.is_empty() || !workarounds.sort {
+        return found;
     }
     // the greedy walk can also strand pieces from those starts (a spur, a gap
     // reached too early): try it from every piece
@@ -516,43 +599,42 @@ fn sort_from_any_start(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>
             if first_pass_merges_all(&passed, &order) {
                 let resorted: Vec<Vec<Node>> =
                     order.into_iter().map(|i| passed[i].clone()).collect();
-                return (first_pass(&resorted), ParseStatus::Sorted);
+                return Line::new(first_pass(&resorted), ParseStatus::Sorted);
             }
         }
-        return (Vec::new(), ParseStatus::Broken);
+        return Line::broken();
     }
     for start in 1..passed.len() {
         let order = sort_way_indices(&endpoints, start);
         if first_pass_merges_all(&passed, &order) {
             let resorted: Vec<Vec<Node>> = order.into_iter().map(|i| passed[i].clone()).collect();
-            return (first_pass(&resorted), ParseStatus::Sorted);
+            return Line::new(first_pass(&resorted), ParseStatus::Sorted);
         }
         if join_ways_merges_all(&passed, &order, tolerance) {
             let resorted: Vec<Vec<Node>> = order.into_iter().map(|i| passed[i].clone()).collect();
-            return (join_ways(&resorted, tolerance), ParseStatus::JoinedSorted);
+            return Line::joined(join_ways(&resorted, tolerance), ParseStatus::JoinedSorted);
         }
     }
-    (Vec::new(), ParseStatus::Broken)
+    Line::broken()
 }
 
 /// `sort_from_any_start`, also tried on the ways joined into chains wherever
 /// exactly two of them end at a node, so gaps are only jumped between chains
 /// and not from the middle of one. The shorter line is kept
-fn sort_chained(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, ParseStatus) {
-    let found = sort_from_any_start(ways, tolerance);
+fn sort_chained(ways: &Vec<Vec<Node>>, tolerance: f64, workarounds: &Workarounds) -> Line {
+    let found = sort_from_any_start(ways, tolerance, workarounds);
     let jumps = matches!(
-        found.1,
+        found.status,
         ParseStatus::Joined | ParseStatus::JoinedSorted | ParseStatus::Broken
     );
-    if tolerance <= 0.0 || ways.is_empty() || !jumps {
+    if tolerance <= 0.0 || ways.is_empty() || !jumps || !workarounds.sort {
         return found;
     }
-    let (chained, status) = sort_from_any_start(&chain_ways(ways), tolerance);
-    let length = |ways: &[Vec<Node>]| -> f64 { ways.iter().map(|w| way_length(w)).sum() };
-    if status != ParseStatus::Broken
-        && (found.1 == ParseStatus::Broken || length(&chained) < length(&found.0))
-    {
-        return (chained, ParseStatus::JoinedSorted);
+    let mut chained = sort_from_any_start(&chain_ways(ways), tolerance, workarounds);
+    if !chained.is_broken() && (found.is_broken() || chained.length() < found.length()) {
+        chained.status = ParseStatus::JoinedSorted;
+        chained.sorted = true;
+        return chained;
     }
     found
 }
@@ -597,39 +679,69 @@ fn flatten_ways_oneway(
     tolerance: f64,
     oneway: &HashSet<(u64, u64)>,
 ) -> (Vec<Vec<Node>>, ParseStatus) {
-    let (f_ways, f_status) = flatten_all_ways(ways, tolerance, oneway);
-    if f_status != ParseStatus::Broken {
-        return (f_ways, f_status);
+    let workarounds = Workarounds {
+        join_gaps: Some(JoinGaps {
+            max_gap_m: tolerance,
+        }),
+        ..Workarounds::default()
+    };
+    let line = convert_ways(ways, &workarounds, oneway);
+    (line.ways, line.status)
+}
+
+/// the line through `ways`, using only the `workarounds` that are on. `oneway` has
+/// the steps (from node id, to node id) the one-way ways allow, which are never
+/// driven out and back
+fn convert_ways(
+    ways: &Vec<Vec<Node>>,
+    workarounds: &Workarounds,
+    oneway: &HashSet<(u64, u64)>,
+) -> Line {
+    let tolerance = workarounds.max_gap_m();
+    let line = flatten_all_ways(ways, workarounds, oneway);
+    if !line.is_broken() {
+        return line;
     }
     // one small way too many (a link at a junction, a leftover of an old
     // itinerary) is enough to leave a route with no single line through it.
     // Removing one way or one node-connected group can drop at most one
     // tolerance-connected component, so with >= 3 components nothing can work.
-    if count_components(ways, tolerance) <= 2 {
-        for (removed, status) in removable(ways) {
-            if !is_connected_excluding(ways, &removed, tolerance) {
-                continue;
-            }
-            let rest: Vec<Vec<Node>> = (0..ways.len())
-                .filter(|i| !removed.contains(i))
-                .map(|i| ways[i].clone())
-                .collect();
-            let (f_ways, f_status) = flatten_all_ways(&rest, tolerance, oneway);
-            if f_status != ParseStatus::Broken {
-                return (f_ways, status);
-            }
+    let removable = match &workarounds.remove_ways {
+        Some(remove) if count_components(ways, tolerance) <= remove.max_components => {
+            removable(ways, remove.max_length_share)
+        }
+        _ => Vec::new(),
+    };
+    for (removed, status) in removable {
+        if !is_connected_excluding(ways, &removed, tolerance) {
+            continue;
+        }
+        let rest: Vec<Vec<Node>> = (0..ways.len())
+            .filter(|i| !removed.contains(i))
+            .map(|i| ways[i].clone())
+            .collect();
+        let line = flatten_all_ways(&rest, workarounds, oneway);
+        if !line.is_broken() {
+            return Line {
+                status,
+                removed,
+                ..line
+            };
         }
     }
     // a way listed twice is nearly always a place the route goes through twice,
     // but it can also be a mistake: try with every way once
     let rest = without_repeats(ways);
-    if rest.len() < ways.len() {
-        let (f_ways, f_status) = flatten_all_ways(&rest, tolerance, oneway);
-        if f_status != ParseStatus::Broken {
-            return (f_ways, ParseStatus::DuplicatesRemoved);
+    if workarounds.remove_duplicates && rest.len() < ways.len() {
+        let line = flatten_all_ways(&rest, workarounds, oneway);
+        if !line.is_broken() {
+            return Line {
+                status: ParseStatus::DuplicatesRemoved,
+                ..line
+            };
         }
     }
-    (Vec::new(), ParseStatus::Broken)
+    Line::broken()
 }
 
 /// `ways` keeping only the first time each way is listed (the same nodes, in
@@ -642,17 +754,14 @@ fn without_repeats(ways: &[Vec<Node>]) -> Vec<Vec<Node>> {
         .collect()
 }
 
-/// share of the length of the ways of a route that can be left out to parse it
-const REMOVABLE_SHARE: f64 = 0.02;
-
 /// what can be left out of `ways` when they do not flatten, shortest first: one
 /// way, or one group of ways sharing no node with the rest (never the longest
-/// group), at most `REMOVABLE_SHARE` of the total length. Each comes with the
+/// group), at most the share `max_length_share` of the total length. Each comes with the
 /// status to report: `WayRemoved` for a way that touches other ways,
 /// `GroupRemoved` for a disconnected group (also of one way)
-fn removable(ways: &[Vec<Node>]) -> Vec<(Vec<usize>, ParseStatus)> {
+fn removable(ways: &[Vec<Node>], max_length_share: f64) -> Vec<(Vec<usize>, ParseStatus)> {
     let lengths: Vec<f64> = ways.iter().map(|w| way_length(w)).collect();
-    let limit = REMOVABLE_SHARE * lengths.iter().sum::<f64>();
+    let limit = max_length_share * lengths.iter().sum::<f64>();
     // group[i]: smallest index of a way connected to way i through shared nodes
     let mut group: Vec<usize> = (0..ways.len()).collect();
     let mut on_way: HashMap<u64, usize> = HashMap::new();
@@ -711,15 +820,16 @@ fn removable(ways: &[Vec<Node>]) -> Vec<(Vec<usize>, ParseStatus)> {
 /// whichever step finds it
 fn flatten_all_ways(
     ways: &Vec<Vec<Node>>,
-    tolerance: f64,
+    workarounds: &Workarounds,
     oneway: &HashSet<(u64, u64)>,
-) -> (Vec<Vec<Node>>, ParseStatus) {
-    let mut spurs_cache: Option<Vec<Vec<Vec<Node>>>> = None;
-    let (f_ways, f_status) = flatten_joining(ways, 0.0, oneway, &mut spurs_cache);
-    if f_status != ParseStatus::Broken || tolerance <= 0.0 {
-        return (f_ways, f_status);
+) -> Line {
+    let tolerance = workarounds.max_gap_m();
+    let mut spurs_cache: Option<Vec<SpursDrivenBack>> = None;
+    let line = flatten_joining(ways, 0.0, workarounds, oneway, &mut spurs_cache);
+    if !line.is_broken() || tolerance <= 0.0 {
+        return line;
     }
-    flatten_joining(ways, tolerance, oneway, &mut spurs_cache)
+    flatten_joining(ways, tolerance, workarounds, oneway, &mut spurs_cache)
 }
 
 /// Count connected components of `ways` (excluding `excluded`) under shared
@@ -818,7 +928,7 @@ fn count_components_excluding(ways: &[Vec<Node>], excluded: &[usize], tolerance:
     components
 }
 
-fn count_components(ways: &[Vec<Node>], tolerance: f64) -> usize {
+pub(super) fn count_components(ways: &[Vec<Node>], tolerance: f64) -> usize {
     count_components_excluding(ways, &[], tolerance)
 }
 
@@ -830,27 +940,58 @@ fn is_connected_excluding(ways: &[Vec<Node>], excluded: &[usize], tolerance: f64
 fn flatten_joining(
     ways: &Vec<Vec<Node>>,
     tolerance: f64,
+    workarounds: &Workarounds,
     oneway: &HashSet<(u64, u64)>,
-    spurs_cache: &mut Option<Vec<Vec<Vec<Node>>>>,
-) -> (Vec<Vec<Node>>, ParseStatus) {
+    spurs_cache: &mut Option<Vec<SpursDrivenBack>>,
+) -> Line {
     if ways.is_empty() || !is_connected_excluding(ways, &[], tolerance) {
-        return (Vec::new(), ParseStatus::Broken);
+        return Line::broken();
     }
-    let (f_ways, f_status) = sort_chained(ways, tolerance);
-    if f_status != ParseStatus::Broken {
-        return (f_ways, f_status);
+    let line = sort_chained(ways, tolerance, workarounds);
+    if !line.is_broken() {
+        return line;
     }
+    let Some(drive_back) = &workarounds.drive_back_spurs else {
+        return Line::broken();
+    };
     // a dead-end street the route goes into and back out of is often listed once
-    let rewrites = spurs_cache.get_or_insert_with(|| out_and_back_spurs(ways, oneway));
-    for spurred in rewrites.iter() {
-        let pieces = first_pass(spurred);
-        let pieces = splice_loops(&pieces).unwrap_or(pieces);
-        let (f_ways, f_status) = sort_chained(&pieces, tolerance);
-        if f_status != ParseStatus::Broken {
-            return (f_ways, ParseStatus::Sorted.combine(f_status));
+    let rewrites = spurs_cache
+        .get_or_insert_with(|| out_and_back_spurs(ways, oneway, drive_back.max_length_share));
+    for rewrite in rewrites.iter() {
+        let pieces = first_pass(&rewrite.ways);
+        let (pieces, loops) = splice_loops(&pieces).unwrap_or((pieces, Vec::new()));
+        let mut line = sort_chained(&pieces, tolerance, workarounds);
+        if !line.is_broken() {
+            // the out-and-backs are spliced like loops, but are not loops of the route
+            let spur_edges: FxHashSet<(u64, u64)> =
+                rewrite.spurs.iter().flat_map(|s| edges(&s.0)).collect();
+            let mut loops: Vec<Vec<Node>> = loops
+                .into_iter()
+                .filter(|l| !edges(l).all(|e| spur_edges.contains(&e)))
+                .collect();
+            loops.append(&mut line.loops);
+            line.loops = loops;
+            line.spurs = rewrite.spurs.clone();
+            line.sorted |= line.loops.is_empty() && line.spurs.is_empty();
+            line.status = ParseStatus::Sorted.combine(line.status);
+            return line;
         }
     }
-    (Vec::new(), ParseStatus::Broken)
+    Line::broken()
+}
+
+/// the steps between the nodes of a way, whichever the direction
+pub(super) fn edges(nodes: &[Node]) -> impl Iterator<Item = (u64, u64)> + '_ {
+    nodes
+        .windows(2)
+        .map(|w| (w[0].id.min(w[1].id), w[0].id.max(w[1].id)))
+}
+
+/// `ways` rewritten to drive dead ends out and back
+struct SpursDrivenBack {
+    ways: Vec<Vec<Node>>,
+    /// the nodes of each dead end driven back, from the dead end to the junction, and its length
+    spurs: Vec<(Vec<Node>, f64)>,
 }
 
 /// candidate rewrites of `ways` where dead-end spurs listed once (a chain of ways
@@ -859,8 +1000,13 @@ fn flatten_joining(
 /// but at most two spurs (the ends of the route) are turned around, and only
 /// when that leaves at most two nodes with an odd number of passes, so the ways
 /// can form a single line. A spur with a step of `oneway` on it is never turned
-/// around: the vehicle cannot come back along a one-way street
-fn out_and_back_spurs(ways: &[Vec<Node>], oneway: &HashSet<(u64, u64)>) -> Vec<Vec<Vec<Node>>> {
+/// around: the vehicle cannot come back along a one-way street. At most the share
+/// `max_length_share` of the route length is driven back
+fn out_and_back_spurs(
+    ways: &[Vec<Node>],
+    oneway: &HashSet<(u64, u64)>,
+    max_length_share: f64,
+) -> Vec<SpursDrivenBack> {
     let ids = |nodes: &[Node]| -> Vec<u64> {
         let fwd: Vec<u64> = nodes.iter().map(|n| n.id).collect();
         let rev: Vec<u64> = fwd.iter().rev().cloned().collect();
@@ -1126,15 +1272,16 @@ fn out_and_back_spurs(ways: &[Vec<Node>], oneway: &HashSet<(u64, u64)>) -> Vec<V
             (turned, kept)
         })
         .collect();
-    // driving back over more than a quarter of the route is more likely extra ways
+    // driving back over more than that share of the route is more likely extra ways
     let route_length: f64 = distinct_lengths.iter().sum();
-    kept_sets.retain(|(turned, _)| *turned <= route_length / 4.0);
+    kept_sets.retain(|(turned, _)| *turned <= route_length * max_length_share);
     kept_sets.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut rewrites = Vec::new();
     for (_, kept) in kept_sets {
         let turned: Vec<usize> = (0..n).filter(|k| !kept.contains(k)).collect();
         let mut dropped: Vec<(usize, usize, usize)> = Vec::new();
         let mut loops = Vec::new();
+        let mut driven_back = Vec::new();
         for &k in &turned {
             let (leaf, junction, path, _) = &spurs[k];
             // nodes from the dead end to the junction, then back
@@ -1156,6 +1303,7 @@ fn out_and_back_spurs(ways: &[Vec<Node>], oneway: &HashSet<(u64, u64)>) -> Vec<V
             let mut ring: Vec<Node> = out.iter().rev().cloned().collect();
             ring.extend_from_slice(&out[1..]);
             loops.push((*path.iter().min().unwrap(), *junction, ring));
+            driven_back.push((out, lengths[k]));
         }
         // spurs from one junction are driven one after the other, in listed order
         loops.sort_by_key(|l| l.0);
@@ -1195,7 +1343,10 @@ fn out_and_back_spurs(ways: &[Vec<Node>], oneway: &HashSet<(u64, u64)>) -> Vec<V
         if rewritten.is_empty() {
             continue;
         }
-        rewrites.push(rewritten);
+        rewrites.push(SpursDrivenBack {
+            ways: rewritten,
+            spurs: driven_back,
+        });
     }
     rewrites
 }
@@ -1444,7 +1595,7 @@ impl Way {
 /// `hail_and_ride` marks a stretch of the itinerary; `platform*`/`stop*` way members
 /// (platform areas or lines beside the road, stop ways) are not travelled
 /// `route=*` values that run on rails, where `oneway` is not looked at
-const RAIL_ROUTES: [&str; 8] = [
+pub(super) const RAIL_ROUTES: [&str; 8] = [
     "tram",
     "train",
     "light_rail",
@@ -1485,40 +1636,45 @@ impl Relation {
         close_if_needed(f_ways, f_status, tolerance, closed)
     }
 
+    /// the itinerary ways of this relation that have nodes, in member order
+    /// (see [`is_itinerary_role`])
+    pub fn itinerary_ways(&self) -> Vec<&Way> {
+        // skip degenerate (empty) ways, see `flatten_ways`
+        self.ways
+            .iter()
+            .filter(|w| is_itinerary_role(&w.role) && !w.nodes.is_empty())
+            .collect()
+    }
+
+    /// best effort get a linestring from the itinerary ways of this relation, using only
+    /// the `workarounds` that are on, and the report of the ones that were needed
+    pub fn convert(&self, workarounds: &Workarounds) -> (Vec<Vec<Node>>, Report) {
+        let itinerary = self.itinerary_ways();
+        let ways: Vec<Vec<Node>> = itinerary.iter().map(|w| w.nodes.clone()).collect();
+        let oneway = self.oneway_steps();
+        let mut line = convert_ways(&ways, workarounds, &oneway);
+        orient_by_oneway(&mut line.ways, &oneway);
+        let report = converter::report(&itinerary, &line, workarounds);
+        (line.ways, report)
+    }
+
+    /// whether `oneway` is looked at on the ways of this route: not on rail routes
+    pub(super) fn follows_oneways(&self) -> bool {
+        let route = self.tags.get("route").map(String::as_str).unwrap_or("");
+        !RAIL_ROUTES.contains(&route)
+    }
+
     /// the steps (from node id, to node id) the one-way itinerary ways allow.
     /// None for rail routes, where `oneway` is not looked at, like in the fixer
     fn oneway_steps(&self) -> HashSet<(u64, u64)> {
         let mut legal = HashSet::new();
-        let route = self.tags.get("route").map(String::as_str).unwrap_or("");
-        if RAIL_ROUTES.contains(&route) {
+        if !self.follows_oneways() {
             return legal;
         }
         for way in self.ways.iter().filter(|w| is_itinerary_role(&w.role)) {
-            let tag = |k: &str| way.tags.get(k).map(String::as_str);
-            let roundabout = matches!(tag("junction"), Some("roundabout" | "circular"));
-            let oneway = tag("oneway:bus")
-                .or(tag("oneway:psv"))
-                .or(tag("oneway"))
-                .unwrap_or(if roundabout { "yes" } else { "no" });
-            let forward = match oneway {
-                "yes" | "true" | "1" => true,
-                "-1" | "reverse" => false,
-                _ => continue,
-            };
-            // a contraflow bus lane lets the bus travel a one-way street both ways
-            let back = if forward { "backward" } else { "forward" };
-            let allowed = |k: String| matches!(tag(&k), Some("yes" | "designated"));
-            let lane = |k: String| tag(&k).is_some_and(|v| v != "0");
-            let contraflow = way
-                .tags
-                .iter()
-                .any(|(k, v)| k.starts_with("busway") && v.starts_with("opposite"))
-                || ["bus", "psv"]
-                    .iter()
-                    .any(|m| allowed(format!("{m}:{back}")) || lane(format!("lanes:{m}:{back}")));
-            if contraflow && tag("oneway:bus").or(tag("oneway:psv")).is_none() {
+            let Some((forward, _)) = way.oneway() else {
                 continue;
-            }
+            };
             for w in way.nodes.windows(2) {
                 if forward {
                     legal.insert((w[0].id, w[1].id));
@@ -1528,6 +1684,40 @@ impl Relation {
             }
         }
         legal
+    }
+}
+
+impl Way {
+    /// the direction a public transport vehicle has to travel this way in, when it is
+    /// one-way for it: whether it is the direction of its nodes, and the value that says so
+    pub(super) fn oneway(&self) -> Option<(bool, &str)> {
+        let way = self;
+        let tag = |k: &str| way.tags.get(k).map(String::as_str);
+        let roundabout = matches!(tag("junction"), Some("roundabout" | "circular"));
+        let oneway = tag("oneway:bus")
+            .or(tag("oneway:psv"))
+            .or(tag("oneway"))
+            .unwrap_or(if roundabout { "yes" } else { "no" });
+        let forward = match oneway {
+            "yes" | "true" | "1" => true,
+            "-1" | "reverse" => false,
+            _ => return None,
+        };
+        // a contraflow bus lane lets the bus travel a one-way street both ways
+        let back = if forward { "backward" } else { "forward" };
+        let allowed = |k: String| matches!(tag(&k), Some("yes" | "designated"));
+        let lane = |k: String| tag(&k).is_some_and(|v| v != "0");
+        let contraflow = way
+            .tags
+            .iter()
+            .any(|(k, v)| k.starts_with("busway") && v.starts_with("opposite"))
+            || ["bus", "psv"]
+                .iter()
+                .any(|m| allowed(format!("{m}:{back}")) || lane(format!("lanes:{m}:{back}")));
+        if contraflow && tag("oneway:bus").or(tag("oneway:psv")).is_none() {
+            return None;
+        }
+        Some((forward, oneway))
     }
 }
 
@@ -1592,24 +1782,30 @@ impl Area {
 
 impl PublicTransport {
     pub fn to_geojson(&self) -> String {
+        let mut properties = serde_json::Map::new();
+        properties.insert("id".to_string(), json!(self.id));
+        properties.insert("tags".to_string(), json!(self.tags.as_ref()));
+        properties.insert("info".to_string(), json!(self.info.as_ref()));
+        if let Some(checker) = &self.checker {
+            properties.insert("checker".to_string(), checker.to_json());
+        }
+        if let Some(converter) = &self.converter {
+            properties.insert("converter".to_string(), converter.to_json());
+        }
+        let geometry = match &self.converter {
+            Some(_) => json!({
+                "type": "LineString",
+                "coordinates": self.geometry
+            }),
+            None => serde_json::Value::Null,
+        };
         json!({
             "type": "FeatureCollection",
-            "properties": {
-                "id": self.id,
-                "tags": self.tags.as_ref(),
-                "info": self.info.as_ref(),
-                "parse_status": {
-                    "code": self.parse_status.code(),
-                    "detail": self.parse_status.detail(),
-                }
-            },
+            "properties": properties,
             "features": [
                 {
                     "type": "Feature",
-                    "geometry": {
-                        "type": "LineString",
-                        "coordinates": self.geometry
-                    }
+                    "geometry": geometry
                 },
                 {
                     "type": "FeatureCollection",
@@ -1749,7 +1945,7 @@ mod tests {
             vec![n(1, 0.0, 0.0), n(2, 0.0, 0.001)],
             vec![n(3, 0.0, 0.0011), n(4, 0.0, 0.002)],
         ];
-        let joined = join_ways(&ways, 50.0);
+        let joined = join_ways(&ways, 50.0).0;
         assert_eq!(joined.len(), 1);
         assert_eq!(ids(&joined[0]), vec![1, 2, 3, 4]);
     }
@@ -1761,7 +1957,7 @@ mod tests {
             vec![n(1, 0.0, 0.0), n(2, 0.0, 0.001)],
             vec![n(3, 0.0, 0.002), n(4, 0.0, 0.0011)],
         ];
-        let joined = join_ways(&ways, 50.0);
+        let joined = join_ways(&ways, 50.0).0;
         assert_eq!(joined.len(), 1);
         assert_eq!(ids(&joined[0]), vec![1, 2, 4, 3]);
     }
@@ -1772,7 +1968,7 @@ mod tests {
             vec![n(1, 0.0, 0.0), n(2, 0.0, 0.001)],
             vec![n(3, 0.0, 0.0011), n(4, 0.0, 0.002)],
         ];
-        let joined = join_ways(&ways, 5.0);
+        let joined = join_ways(&ways, 5.0).0;
         assert_eq!(joined.len(), 2);
     }
 
@@ -1887,6 +2083,8 @@ mod tests {
                 way(1, vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)]),
             ],
             stops: Vec::new(),
+            members: Vec::new(),
+            in_route_master: false,
         };
         let (out, status) = rel.flatten_ways(50.0, false);
         assert_eq!(status, ParseStatus::Ok);
@@ -1902,6 +2100,8 @@ mod tests {
             info: Arc::new(HashMap::new()),
             ways: vec![way(2, Vec::new())],
             stops: Vec::new(),
+            members: Vec::new(),
+            in_route_master: false,
         };
         let (out, status) = rel.flatten_ways(50.0, true);
         assert_eq!(status, ParseStatus::Broken);
@@ -2171,7 +2371,7 @@ mod tests {
                 n(2, 0.0, 1.0),
             ],
         ];
-        let out = splice_loops(&pieces).unwrap();
+        let (out, _) = splice_loops(&pieces).unwrap();
         assert_eq!(out.len(), 1);
         assert_eq!(ids(&out[0]), vec![1, 2, 5, 6, 2, 7, 8, 2, 3]);
     }
@@ -2499,6 +2699,8 @@ mod tests {
             info: Arc::new(HashMap::new()),
             ways,
             stops: vec![],
+            members: Vec::new(),
+            in_route_master: false,
         }
     }
 
