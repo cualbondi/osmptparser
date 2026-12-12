@@ -8,7 +8,7 @@ use structopt::StructOpt;
 #[derive(StructOpt, Debug)]
 struct Cli {
     /// Path to the input file to read
-    /// must be in OSM PBF format
+    /// in OSM PBF, OSM JSON or OSM XML format
     #[structopt(parse(from_os_str))]
     filename: std::path::PathBuf,
 

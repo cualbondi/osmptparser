@@ -61,6 +61,13 @@ cargo run --release ./ecuador-latest.osm.pbf --filter-ptv2 --config options.json
 ```
 the same, with the [options](#ptv2-options-and-reports) of the json file. `--gap` only applies to areas (`--filter`): with `--filter-ptv2` it is an error, set `convert.workarounds.join_gaps.max_gap_m` in the config file instead.
 
+The input file can be OSM PBF, OSM JSON (as the Overpass API or the OSM API give it) or OSM XML (`.osm`, also with the unsaved edits of JOSM); the format is detected from its content, and the three give the same output.
+
+```
+cargo run --release ./route.osm --filter-ptv2
+cargo run --release ./overpass.json --filter-ptv2
+```
+
 ## Library
 
 ```rust
@@ -86,9 +93,35 @@ for pt in parser.get_public_transports() {
     }
 }
 
+// OSM JSON or OSM XML from a file, as the pbf above, or from text already in memory
+let parser = Parser::new_ptv2_from_str(&std::fs::read_to_string("route.osm")?, 1, &Options::default())?;
+let parser = Parser::new_from_str(r#"{"elements": []}"#, 1, "natural=beach".to_string())?;
+
 // raw relations with their members: Way.role / Node.role keep the osm member role
 let relation = parser.get_relation_from_id(85965);
 ```
+
+## JavaScript (wasm)
+
+The library builds to WebAssembly with [wasm-pack](https://github.com/wasm-bindgen/wasm-pack), to check a route in the browser while it is edited. The wasm build reads OSM JSON and OSM XML, not PBF, and uses no threads.
+
+```
+wasm-pack build --release --target web      # or bundler, nodejs
+```
+
+```js
+import init, { ptv2 } from "./pkg/osmptparser.js";
+
+await init();
+// the text of an OSM JSON or OSM XML document with the route relation, its ways and their nodes, and its stops
+const data = await (await fetch("https://api.openstreetmap.org/api/0.6/relation/5317321/full.json")).text();
+// the options as JSON text, "" for the defaults
+const routes = JSON.parse(ptv2(data, JSON.stringify({ convert: { workarounds: { join_gaps: { max_gap_m: 50 } } } })));
+// one GeoJSON per route of the document, the same as --filter-ptv2 gives
+console.log(routes[0].properties.checker.issues, routes[0].properties.converter.issues);
+```
+
+`ptv2` throws an `Error` for a document or options it cannot read. Element ids must not be negative: give the elements created in an editor a positive placeholder id.
 
 ## PTv2 options and reports
 

@@ -12,6 +12,9 @@ PTv2 checker, converter report and options. Breaking release.
  - Changed (breaking): CLI `--gap` only applies to areas; with `--filter-ptv2` it is an error that points to `--config`.
  - Changed: the route feature has `"geometry": null` when `convert` is `false`.
  - Unchanged: areas (`get_areas`, `Area`, `ParseStatus`, `--gap` with `--filter`).
+ - Added: OSM JSON and OSM XML input next to OSM PBF. `Parser::new`, `Parser::new_ptv2`, `Parser::new_aa` and the CLI detect the format of the file from its content; `Parser::new_from_str` and `Parser::new_ptv2_from_str` read JSON or XML text. The three formats give the same output.
+ - Added: WebAssembly build (`wasm-pack build`) with a JavaScript `ptv2(data, options)` function that checks and converts the routes of an OSM JSON or OSM XML document. It has no PBF reader and no threads.
+ - Changed: `cpus` of 1 runs without spawning threads.
  - Added: a route_master and a relation member in `tests/areas.osm`; `tests/v4.3.1.json` with the geometry and parse status v4.3.1 gave for every fixture.
 
 ## v4.3.1

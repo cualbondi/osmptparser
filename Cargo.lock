@@ -724,10 +724,12 @@ dependencies = [
  "num_cpus",
  "osm_pbf_iter",
  "pprof",
+ "roxmltree",
  "rustc-hash",
  "serde",
  "serde_json",
  "structopt",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -921,6 +923,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47b34b781b31e5d73e9fbc8689c70551fd1ade9a19e3e28cfec8580a79290cc4"
 dependencies = [
  "bytemuck",
+]
+
+[[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]

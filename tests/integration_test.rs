@@ -571,3 +571,50 @@ fn check_and_convert_can_be_switched_off() {
     assert_eq!(status(checker, "version_tag"), disabled);
     assert_eq!(checker.issues_of("version_tag").count(), 0);
 }
+
+/// the geojson of every route and of every area matching `filter` in `file`, without the
+/// osm metadata: osmium writes zeros to a pbf for the metadata an element does not have
+fn geojsons(file: &str, filter: &str) -> Vec<serde_json::Value> {
+    let routes = Parser::new_ptv2(file, 2, &Options::default()).unwrap();
+    let routes = routes.get_public_transports();
+    let areas = Parser::new(file, 2, filter.to_string()).unwrap();
+    let areas = areas.get_areas(150.0);
+    let routes = routes.iter().map(PublicTransport::to_geojson);
+    let geojsons = routes.chain(areas.iter().map(Area::to_geojson));
+    geojsons
+        .map(|geojson| {
+            let mut geojson: serde_json::Value = serde_json::from_str(&geojson).unwrap();
+            geojson["properties"]["info"].take();
+            geojson
+        })
+        .collect()
+}
+
+#[test]
+fn osm_json_and_osm_xml_give_what_the_pbf_gives() {
+    for (name, filter) in [("areas", "name"), ("r5317321", "highway")] {
+        let pbf = geojsons(&format!("tests/{}.pbf", name), filter);
+        assert!(pbf.len() > 1);
+        assert_eq!(geojsons(&format!("tests/{}.osm", name), filter), pbf);
+        assert_eq!(geojsons(&format!("tests/{}.json", name), filter), pbf);
+    }
+}
+
+#[test]
+fn osm_json_and_osm_xml_are_read_from_text() {
+    let xml = std::fs::read_to_string("tests/r5317321.osm").unwrap();
+    let json = std::fs::read_to_string("tests/r5317321.json").unwrap();
+    let options = Options::default();
+    let from_file = Parser::new_ptv2("tests/r5317321.pbf", 1, &options).unwrap();
+    let from_file = from_file.get_public_transports();
+    for text in [xml, json] {
+        let parser = Parser::new_ptv2_from_str(&text, 1, &options).unwrap();
+        let routes = parser.get_public_transports();
+        assert_eq!(routes.len(), 1);
+        assert_eq!(routes[0].id, 5317321);
+        assert_eq!(routes[0].geometry, from_file[0].geometry);
+        // the metadata the pbf has, with the timestamp in seconds as there
+        assert_eq!(routes[0].info["version"], from_file[0].info["version"]);
+        assert_eq!(routes[0].info["timestamp"], from_file[0].info["timestamp"]);
+    }
+}

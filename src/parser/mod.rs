@@ -1,9 +1,13 @@
+// what only the pbf reader uses is left unused in wasm, which has no pbf reader
+#![cfg_attr(target_arch = "wasm32", allow(unused_imports, unused_macros))]
 extern crate crossbeam;
+#[cfg(not(target_arch = "wasm32"))]
 extern crate osm_pbf_iter;
 use std::io::{self, Write};
 pub mod checker;
 mod converter;
 pub mod options;
+mod osm;
 pub mod parse_status;
 pub mod relation;
 pub mod report;
@@ -11,14 +15,17 @@ pub mod report;
 use std::collections::HashMap;
 use std::fmt;
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::Read;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::sync_channel;
-use std::sync::{Arc, RwLock};
-use std::thread;
+use std::sync::Arc;
 
+#[cfg(not(target_arch = "wasm32"))]
 use osm_pbf_iter::{Blob, BlobReader, Primitive, PrimitiveBlock, RelationMemberType};
 use rustc_hash::{FxHashMap, FxHashSet};
+
+#[cfg(not(target_arch = "wasm32"))]
+use std::{io::BufReader, sync::RwLock, thread};
 
 use options::Options;
 use relation::{Area, Member, Node, PublicTransport, Relation, Tags, Way};
@@ -65,7 +72,9 @@ struct RelationData {
 
 // u64-keyed sets/maps use rustc-hash's fast (non-cryptographic) FxHasher instead
 // of the default SipHash: these are the hot lookups over millions of osm ids.
+#[cfg(not(target_arch = "wasm32"))]
 type WayIdsSet = FxHashSet<u64>;
+#[cfg(not(target_arch = "wasm32"))]
 type NodeIdsSet = FxHashSet<u64>;
 
 /// One accepted value of a filter condition (the part after `=`, split by `,`)
@@ -86,6 +95,7 @@ struct Condition {
     values: Option<Vec<ConditionValue>>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct MessageRelations {
     relations: Vec<RelationData>,
@@ -95,6 +105,7 @@ struct MessageRelations {
     route_master_members: FxHashSet<u64>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct MessageWays {
     ways: Vec<WayData>,
@@ -102,6 +113,7 @@ struct MessageWays {
     node_ids: NodeIdsSet,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct MessageNodes {
     nodes: FxHashMap<u64, NodeData>,
@@ -217,6 +229,7 @@ impl Parser {
         true
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     /// collect the optional osm metadata (version/timestamp/changeset/uid/user/visible)
     /// of a relation or way into a string map, skipping absent fields
     fn info_map(info: Option<&osm_pbf_iter::info::Info>) -> HashMap<String, String> {
@@ -245,6 +258,7 @@ impl Parser {
         map
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     /// Streams `pbf_filename`, dispatching its blobs round-robin across `cpus` worker
     /// threads. Each worker folds the blobs it receives into a per-worker `S` (starting
     /// from `S::default()`) by calling `process` once per blob with the decompressed
@@ -299,12 +313,16 @@ impl Parser {
         Ok(results)
     }
 
+    /// the filters of the public transport v2 routes of `options.modes`
+    fn ptv2_filters(options: &Options) -> String {
+        format!("name&!route_master&route={}", options.modes.join(","))
+    }
+
     /// creates internal cache by parsing public transport v2 from pbf file in the `pbf_filename` path, in parallel with `cpus` threads.
     /// `options.modes` are the `route=*` values loaded; the rest of `options` is what
     /// `get_public_transports` checks and converts
     pub fn new_ptv2(pbf_filename: &str, cpus: usize, options: &Options) -> io::Result<Self> {
-        let filters = format!("name&!route_master&route={}", options.modes.join(","));
-        let mut parser = Self::new(pbf_filename, cpus, filters)?;
+        let mut parser = Self::new(pbf_filename, cpus, Self::ptv2_filters(options))?;
         parser.options = options.clone();
         Ok(parser)
     }
@@ -326,7 +344,28 @@ impl Parser {
     ///     the relation must have the tag "tag_key" with value "tag_value"
     /// "tag_key=tag_value,tag_value2&tag_key2=tag_value3"
     ///     the relation must have the tag "tag_key" with value "tag_value" or "tag_value2" and the tag "tag_key2" with value "tag_value3"
+    ///
+    /// the file can also be OSM JSON or OSM XML, see `new_from_str`
     pub fn new(pbf_filename: &str, cpus: usize, filters: String) -> io::Result<Self> {
+        let mut start = [0; 64];
+        let read = ReadFull(File::open(pbf_filename)?).read(&mut start)?;
+        if osm::is_text(&start[..read]) {
+            let data = std::fs::read_to_string(pbf_filename)?;
+            return Self::new_from_str(&data, cpus, filters);
+        }
+        Self::new_from_pbf(pbf_filename, cpus, filters)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn new_from_pbf(_pbf_filename: &str, _cpus: usize, _filters: String) -> io::Result<Self> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "pbf files are not supported in wasm",
+        ))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn new_from_pbf(pbf_filename: &str, cpus: usize, filters: String) -> io::Result<Self> {
         let mut relations = Vec::new() as Vec<RelationData>;
         let mut ways = Vec::new() as Vec<WayData>;
         let mut relations_ways = FxHashMap::default() as FxHashMap<u64, WayData>;
@@ -604,6 +643,10 @@ impl Parser {
         R: Send,
     {
         let cpus = self.cpus;
+        // no threads for one cpu: wasm has none to spawn
+        if cpus <= 1 {
+            return (0..length).map(process).collect();
+        }
         let mut workers = Vec::with_capacity(cpus);
         let index = Arc::new(AtomicUsize::new(0));
         crossbeam::scope(|s| {
