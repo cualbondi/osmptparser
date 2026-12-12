@@ -2,6 +2,8 @@ extern crate num_cpus;
 use osmptparser::Options;
 use osmptparser::ParseStatus;
 use osmptparser::Parser;
+use osmptparser::PublicTransport;
+use std::io::Write;
 use structopt::StructOpt;
 
 /// Openstreetmap areas and public transport (ptv2) parser
@@ -79,17 +81,33 @@ fn main() -> std::io::Result<()> {
         }
         let options = ptv2_options(args.config.as_ref())?;
         let parser = Parser::new_ptv2(input_filename, cpus, &options)?;
-        println!("[");
-        let mut first = true;
-        for pt in parser.get_public_transports() {
-            if !first {
-                println!(",");
-            } else {
-                first = false;
+        let routes = parser.get_public_transports();
+        // serializing takes longer than checking and converting: one thread is not enough
+        let chunks = routes.chunks(routes.len().div_ceil(cpus).max(1));
+        let geojsons: Vec<String> = std::thread::scope(|scope| {
+            let threads: Vec<_> = chunks
+                .map(|chunk| {
+                    scope.spawn(move || {
+                        let geojsons = chunk.iter().map(PublicTransport::to_geojson);
+                        geojsons.collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            let geojsons = threads.into_iter().flat_map(|t| t.join().unwrap());
+            geojsons.collect()
+        });
+        let mut out = std::io::stdout().lock();
+        writeln!(out, "[")?;
+        for (i, geojson) in geojsons.iter().enumerate() {
+            if i > 0 {
+                writeln!(out, ",")?;
             }
-            print!("  {}", pt.to_geojson());
+            write!(out, "  {}", geojson)?;
         }
-        print!("]");
+        write!(out, "]")?;
+        out.flush()?;
+        // the process ends here: freeing everything one by one first is time for nothing
+        std::mem::forget((parser, routes, geojsons));
     } else {
         if args.config.is_some() {
             return Err(invalid_input(

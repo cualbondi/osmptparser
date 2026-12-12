@@ -21,7 +21,12 @@ use std::sync::mpsc::sync_channel;
 use std::sync::Arc;
 
 #[cfg(not(target_arch = "wasm32"))]
-use osm_pbf_iter::{Blob, BlobReader, Primitive, PrimitiveBlock, RelationMemberType};
+use osm_pbf_iter::{
+    delta::DeltaEncodedIter, Blob, BlobReader, Node as PbfNode, Primitive, PrimitiveBlock,
+    Relation as PbfRelation, RelationMemberType, Way as PbfWay,
+};
+#[cfg(not(target_arch = "wasm32"))]
+use protobuf_iter::{MessageIter, PackedIter, PackedVarint, ParseValue};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -72,6 +77,16 @@ struct RelationData {
 
 // u64-keyed sets/maps use rustc-hash's fast (non-cryptographic) FxHasher instead
 // of the default SipHash: these are the hot lookups over millions of osm ids.
+/// field numbers of a pbf `PrimitiveGroup`
+#[cfg(not(target_arch = "wasm32"))]
+const NODES: u32 = 1;
+#[cfg(not(target_arch = "wasm32"))]
+const DENSE_NODES: u32 = 2;
+#[cfg(not(target_arch = "wasm32"))]
+const WAYS: u32 = 3;
+#[cfg(not(target_arch = "wasm32"))]
+const RELATIONS: u32 = 4;
+
 #[cfg(not(target_arch = "wasm32"))]
 type WayIdsSet = FxHashSet<u64>;
 #[cfg(not(target_arch = "wasm32"))]
@@ -259,6 +274,74 @@ impl Parser {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
+    /// Calls `each` with the nodes, the ways or the relations of a block, as `wanted`
+    /// (one of its field numbers in a pbf `PrimitiveGroup`: `NODES`, `WAYS`, `RELATIONS`).
+    /// Unlike `PrimitiveBlock::primitives` it does not decode the primitives of the other
+    /// types, which is most of the time of a pass over the file.
+    fn for_each_primitive<'a>(
+        block: &'a PrimitiveBlock<'a>,
+        data: &'a [u8],
+        wanted: u32,
+        mut each: impl FnMut(Primitive<'a>),
+    ) {
+        for group in MessageIter::new(data).tag::<ParseValue<'a>>(2) {
+            for message in MessageIter::from(group) {
+                match (wanted, message.tag) {
+                    (NODES, NODES) => each(Primitive::Node(PbfNode::parse(block, *message.value))),
+                    (NODES, DENSE_NODES) => {
+                        Self::for_each_dense_node(block, *message.value, |node| {
+                            each(Primitive::Node(node))
+                        })
+                    }
+                    (WAYS, WAYS) => each(Primitive::Way(PbfWay::parse(block, *message.value))),
+                    (RELATIONS, RELATIONS) => each(Primitive::Relation(PbfRelation::parse(
+                        block,
+                        *message.value,
+                    ))),
+                    _ => (),
+                }
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    /// Calls `each` with the nodes of a pbf `DenseNodes`, without their metadata: nothing
+    /// reads it, and `DenseNodesParser` spends as long decoding it as the nodes themselves
+    fn for_each_dense_node<'a>(
+        block: &'a PrimitiveBlock<'a>,
+        data: &'a [u8],
+        mut each: impl FnMut(PbfNode<'a>),
+    ) {
+        let field = |number: u32| {
+            let mut fields = MessageIter::new(data).tag::<ParseValue<'a>>(number);
+            fields.next().unwrap_or(ParseValue::LengthDelimited(&[]))
+        };
+        let ids = DeltaEncodedIter::<PackedVarint, i64>::new(field(1));
+        let lats = DeltaEncodedIter::<PackedVarint, i64>::new(field(8));
+        let lons = DeltaEncodedIter::<PackedVarint, i64>::new(field(9));
+        // the indexes in the stringtable of the key and value of each tag, with a 0 after
+        // the ones of each node; empty when no node has tags
+        let mut keys_vals = PackedIter::<PackedVarint, u32>::from(field(10));
+        for ((id, lat), lon) in ids.zip(lats).zip(lons) {
+            let mut tags = Vec::new();
+            while let Some(key) = keys_vals.next().filter(|key| *key != 0) {
+                let value = keys_vals.next().unwrap_or(0);
+                tags.push((
+                    block.stringtable[key as usize],
+                    block.stringtable[value as usize],
+                ));
+            }
+            each(PbfNode {
+                id: id as u64,
+                lat: block.convert_lat(lat),
+                lon: block.convert_lon(lon),
+                info: None,
+                tags,
+            });
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     /// Streams `pbf_filename`, dispatching its blobs round-robin across `cpus` worker
     /// threads. Each worker folds the blobs it receives into a per-worker `S` (starting
     /// from `S::default()`) by calling `process` once per blob with the decompressed
@@ -386,7 +469,7 @@ impl Parser {
                 cpus,
                 move |state: &mut MessageRelations, data: &[u8]| {
                     let primitive_block = PrimitiveBlock::parse(data);
-                    for primitive in primitive_block.primitives() {
+                    Self::for_each_primitive(&primitive_block, data, RELATIONS, |primitive| {
                         if let Primitive::Relation(relation) = primitive {
                             if relation.tags().any(|t| t == ("type", "route_master")) {
                                 let routes = relation
@@ -438,7 +521,7 @@ impl Parser {
                                 }
                             }
                         }
-                    }
+                    });
                 },
             )?;
 
@@ -470,7 +553,7 @@ impl Parser {
                 move |state: &mut MessageWays, data: &[u8]| {
                     let way_ids_read = way_ids_reader.read().unwrap();
                     let primitive_block = PrimitiveBlock::parse(data);
-                    for primitive in primitive_block.primitives() {
+                    Self::for_each_primitive(&primitive_block, data, WAYS, |primitive| {
                         if let Primitive::Way(way) = primitive {
                             // relations_ways, collect ways that are part of relations previously found
                             if way_ids_read.contains(&way.id) {
@@ -514,7 +597,7 @@ impl Parser {
                                 }
                             }
                         }
-                    }
+                    });
                 },
             )?;
 
@@ -546,7 +629,7 @@ impl Parser {
                 move |state: &mut MessageNodes, data: &[u8]| {
                     let node_ids_read = node_ids_reader.read().unwrap();
                     let primitive_block = PrimitiveBlock::parse(data);
-                    for primitive in primitive_block.primitives() {
+                    Self::for_each_primitive(&primitive_block, data, NODES, |primitive| {
                         if let Primitive::Node(node) = primitive {
                             if node_ids_read.contains(&node.id) {
                                 state.nodes.insert(
@@ -565,7 +648,7 @@ impl Parser {
                                 );
                             }
                         }
-                    }
+                    });
                 },
             )?;
 

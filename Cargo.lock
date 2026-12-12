@@ -724,6 +724,7 @@ dependencies = [
  "num_cpus",
  "osm_pbf_iter",
  "pprof",
+ "protobuf_iter",
  "roxmltree",
  "rustc-hash",
  "serde",

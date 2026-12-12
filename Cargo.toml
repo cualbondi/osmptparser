@@ -28,6 +28,7 @@ roxmltree = "0.21.3"
 # the pbf reader needs a C compiler for libdeflate and threads: not for wasm
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 osm_pbf_iter = "0.2.3"
+protobuf_iter = "0.1.3"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2.100"
