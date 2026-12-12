@@ -21,6 +21,8 @@ jobs:
       run: cargo clippy --all-targets -- -D warnings -A clippy::ptr-arg
     - name: Tests
       run: cargo test --verbose
+    - name: Build for wasm
+      run: rustup target add wasm32-unknown-unknown && cargo build --lib --target wasm32-unknown-unknown
     - name: Install cargo-tarpaulin
       uses: taiki-e/install-action@4076c08d76dba979c11a7285295b0716c1d67908  # v2.87.15
       with:
