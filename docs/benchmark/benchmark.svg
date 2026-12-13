@@ -8,71 +8,87 @@
 <rect x="555" y="56" width="11" height="11" rx="2" fill="#009E73"/><text x="571" y="66" font-size="12" fill="#1f2328">PTNA</text>
 <rect x="615" y="56" width="11" height="11" rx="2" fill="#CC79A7"/><text x="631" y="66" font-size="12" fill="#1f2328">pt_assistant</text>
 <rect x="728" y="56" width="11" height="11" rx="2" fill="#D55E00"/><text x="744" y="66" font-size="12" fill="#1f2328">Osmose</text>
-<line x1="70" x2="880" y1="392.0" y2="392.0" stroke="#d0d7de" stroke-width="1"/>
+<text transform="translate(14,241.0) rotate(-90)" font-size="11" text-anchor="middle" fill="#57606a">seconds</text>
+<line x1="70" x2="610" y1="392.0" y2="392.0" stroke="#d0d7de" stroke-width="1"/>
 <text x="62" y="396.0" font-size="11" text-anchor="end" fill="#57606a">0 s</text>
-<line x1="70" x2="880" y1="313.5" y2="313.5" stroke="#d0d7de" stroke-width="1"/>
-<text x="62" y="317.5" font-size="11" text-anchor="end" fill="#57606a">500 s</text>
-<line x1="70" x2="880" y1="235.0" y2="235.0" stroke="#d0d7de" stroke-width="1"/>
-<text x="62" y="239.0" font-size="11" text-anchor="end" fill="#57606a">1,000 s</text>
-<line x1="70" x2="880" y1="156.5" y2="156.5" stroke="#d0d7de" stroke-width="1"/>
-<text x="62" y="160.5" font-size="11" text-anchor="end" fill="#57606a">1,500 s</text>
-<line x1="70" x2="880" y1="78.0" y2="78.0" stroke="#d0d7de" stroke-width="1"/>
-<text x="62" y="82.0" font-size="11" text-anchor="end" fill="#57606a">2,000 s</text>
-<text transform="translate(14,235.0) rotate(-90)" font-size="11" text-anchor="middle" fill="#57606a">seconds</text>
-<rect x="84.0" y="392.0" width="26.1" height="0.0" fill="#0072B2"><title>osmptparser v5, La Plata: 0.10</title></rect>
-<text x="97.0" y="388.0" font-size="9" text-anchor="middle" fill="#1f2328">0.10</text>
-<rect x="113.1" y="391.9" width="26.1" height="0.1" fill="#56B4E9"><title>osmptparser v5, wasm in Chrome, La Plata: 0.45</title></rect>
-<text x="126.1" y="387.9" font-size="9" text-anchor="middle" fill="#1f2328">0.45</text>
-<rect x="142.2" y="391.7" width="26.1" height="0.3" fill="#E69F00"><title>JOSM validator, La Plata: 2.10</title></rect>
-<text x="155.2" y="387.7" font-size="9" text-anchor="middle" fill="#1f2328">2.10</text>
-<rect x="171.2" y="391.4" width="26.1" height="0.6" fill="#009E73"><title>PTNA, La Plata: 3.96</title></rect>
-<text x="184.3" y="387.4" font-size="9" text-anchor="middle" fill="#1f2328">3.96</text>
-<rect x="200.3" y="390.8" width="26.1" height="1.2" fill="#CC79A7"><title>pt_assistant, La Plata: 7.61</title></rect>
-<text x="213.4" y="386.8" font-size="9" text-anchor="middle" fill="#1f2328">7.61</text>
-<rect x="229.4" y="387.3" width="26.1" height="4.7" fill="#D55E00"><title>Osmose, La Plata: 30.0</title></rect>
-<text x="242.5" y="383.3" font-size="9" text-anchor="middle" fill="#1f2328">30.0</text>
-<text x="171.2" y="410" font-size="13" font-weight="600" text-anchor="middle" fill="#1f2328">La Plata</text>
-<text x="171.2" y="426" font-size="11" text-anchor="middle" fill="#57606a">274 routes</text>
-<rect x="286.5" y="392.0" width="26.1" height="0.0" fill="#0072B2"><title>osmptparser v5, Rosario: 0.11</title></rect>
-<text x="299.5" y="388.0" font-size="9" text-anchor="middle" fill="#1f2328">0.11</text>
-<rect x="315.6" y="391.9" width="26.1" height="0.1" fill="#56B4E9"><title>osmptparser v5, wasm in Chrome, Rosario: 0.63</title></rect>
-<text x="328.6" y="387.9" font-size="9" text-anchor="middle" fill="#1f2328">0.63</text>
-<rect x="344.7" y="391.7" width="26.1" height="0.3" fill="#E69F00"><title>JOSM validator, Rosario: 2.20</title></rect>
-<text x="357.7" y="387.7" font-size="9" text-anchor="middle" fill="#1f2328">2.20</text>
-<rect x="373.8" y="391.2" width="26.1" height="0.8" fill="#009E73"><title>PTNA, Rosario: 5.23</title></rect>
-<text x="386.8" y="387.2" font-size="9" text-anchor="middle" fill="#1f2328">5.23</text>
-<rect x="402.8" y="390.9" width="26.1" height="1.1" fill="#CC79A7"><title>pt_assistant, Rosario: 6.93</title></rect>
-<text x="415.9" y="386.9" font-size="9" text-anchor="middle" fill="#1f2328">6.93</text>
-<rect x="431.9" y="380.7" width="26.1" height="11.3" fill="#D55E00"><title>Osmose, Rosario: 71.9</title></rect>
-<text x="445.0" y="376.7" font-size="9" text-anchor="middle" fill="#1f2328">71.9</text>
-<text x="373.8" y="410" font-size="13" font-weight="600" text-anchor="middle" fill="#1f2328">Rosario</text>
-<text x="373.8" y="426" font-size="11" text-anchor="middle" fill="#57606a">160 routes</text>
-<rect x="489.0" y="392.0" width="26.1" height="0.0" fill="#0072B2"><title>osmptparser v5, Córdoba: 0.24</title></rect>
-<text x="502.0" y="388.0" font-size="9" text-anchor="middle" fill="#1f2328">0.24</text>
-<rect x="518.1" y="391.6" width="26.1" height="0.4" fill="#56B4E9"><title>osmptparser v5, wasm in Chrome, Córdoba: 2.42</title></rect>
-<text x="531.1" y="387.6" font-size="9" text-anchor="middle" fill="#1f2328">2.42</text>
-<rect x="547.2" y="391.6" width="26.1" height="0.4" fill="#E69F00"><title>JOSM validator, Córdoba: 2.66</title></rect>
-<text x="560.2" y="387.6" font-size="9" text-anchor="middle" fill="#1f2328">2.66</text>
-<rect x="576.2" y="389.9" width="26.1" height="2.1" fill="#009E73"><title>PTNA, Córdoba: 13.1</title></rect>
-<text x="589.3" y="385.9" font-size="9" text-anchor="middle" fill="#1f2328">13.1</text>
-<rect x="605.3" y="380.9" width="26.1" height="11.1" fill="#CC79A7"><title>pt_assistant, Córdoba: 71.0</title></rect>
-<text x="618.4" y="376.9" font-size="9" text-anchor="middle" fill="#1f2328">71.0</text>
-<rect x="634.4" y="314.0" width="26.1" height="78.0" fill="#D55E00"><title>Osmose, Córdoba: 497</title></rect>
-<text x="647.5" y="310.0" font-size="9" text-anchor="middle" fill="#1f2328">497</text>
-<text x="576.2" y="410" font-size="13" font-weight="600" text-anchor="middle" fill="#1f2328">Córdoba</text>
-<text x="576.2" y="426" font-size="11" text-anchor="middle" fill="#57606a">316 routes</text>
-<rect x="691.5" y="391.6" width="26.1" height="0.4" fill="#0072B2"><title>osmptparser v5, Argentina: 2.86</title></rect>
-<text x="704.5" y="387.6" font-size="9" text-anchor="middle" fill="#1f2328">2.86</text>
-<rect x="720.6" y="389.8" width="26.1" height="2.2" fill="#56B4E9"><title>osmptparser v5, wasm in Chrome, Argentina: 14.3</title></rect>
-<text x="733.6" y="385.8" font-size="9" text-anchor="middle" fill="#1f2328">14.3</text>
-<rect x="749.7" y="390.4" width="26.1" height="1.6" fill="#E69F00"><title>JOSM validator, Argentina: 10.4</title></rect>
-<text x="762.7" y="386.4" font-size="9" text-anchor="middle" fill="#1f2328">10.4</text>
-<rect x="778.8" y="376.8" width="26.1" height="15.2" fill="#009E73"><title>PTNA, Argentina: 96.5</title></rect>
-<text x="791.8" y="372.8" font-size="9" text-anchor="middle" fill="#1f2328">96.5</text>
-<text x="820.9" y="387" font-size="9" text-anchor="middle" fill="#57606a">n/a</text>
-<rect x="836.9" y="104.7" width="26.1" height="287.3" fill="#D55E00"><title>Osmose, Argentina: 1,830</title></rect>
-<text x="850.0" y="100.7" font-size="9" text-anchor="middle" fill="#1f2328">1,830</text>
-<text x="778.8" y="410" font-size="13" font-weight="600" text-anchor="middle" fill="#1f2328">Argentina</text>
-<text x="778.8" y="426" font-size="11" text-anchor="middle" fill="#57606a">4,068 routes</text>
-<line x1="70" x2="880" y1="392" y2="392" stroke="#57606a"/>
+<line x1="70" x2="610" y1="321.0" y2="321.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="62" y="325.0" font-size="11" text-anchor="end" fill="#57606a">20 s</text>
+<line x1="70" x2="610" y1="250.0" y2="250.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="62" y="254.0" font-size="11" text-anchor="end" fill="#57606a">40 s</text>
+<line x1="70" x2="610" y1="179.0" y2="179.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="62" y="183.0" font-size="11" text-anchor="end" fill="#57606a">60 s</text>
+<line x1="70" x2="610" y1="108.0" y2="108.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="62" y="112.0" font-size="11" text-anchor="end" fill="#57606a">80 s</text>
+<rect x="82.0" y="391.6" width="23.0" height="0.4" fill="#0072B2"><title>osmptparser v5, La Plata: 0.10</title></rect>
+<text x="93.5" y="387.6" font-size="9" text-anchor="middle" fill="#1f2328">0.10</text>
+<rect x="108.0" y="390.4" width="23.0" height="1.6" fill="#56B4E9"><title>osmptparser v5, wasm in Chrome, La Plata: 0.45</title></rect>
+<text x="119.5" y="386.4" font-size="9" text-anchor="middle" fill="#1f2328">0.45</text>
+<rect x="134.0" y="384.5" width="23.0" height="7.5" fill="#E69F00"><title>JOSM validator, La Plata: 2.10</title></rect>
+<text x="145.5" y="380.5" font-size="9" text-anchor="middle" fill="#1f2328">2.10</text>
+<rect x="160.0" y="377.9" width="23.0" height="14.1" fill="#009E73"><title>PTNA, La Plata: 3.96</title></rect>
+<text x="171.5" y="373.9" font-size="9" text-anchor="middle" fill="#1f2328">3.96</text>
+<rect x="186.0" y="365.0" width="23.0" height="27.0" fill="#CC79A7"><title>pt_assistant, La Plata: 7.61</title></rect>
+<text x="197.5" y="361.0" font-size="9" text-anchor="middle" fill="#1f2328">7.61</text>
+<rect x="212.0" y="285.5" width="23.0" height="106.5" fill="#D55E00"><title>Osmose, La Plata: 30.0</title></rect>
+<text x="223.5" y="281.5" font-size="9" text-anchor="middle" fill="#1f2328">30.0</text>
+<text x="160.0" y="410" font-size="13" font-weight="600" text-anchor="middle" fill="#1f2328">La Plata</text>
+<text x="160.0" y="426" font-size="11" text-anchor="middle" fill="#57606a">274 routes</text>
+<rect x="262.0" y="391.6" width="23.0" height="0.4" fill="#0072B2"><title>osmptparser v5, Rosario: 0.11</title></rect>
+<text x="273.5" y="387.6" font-size="9" text-anchor="middle" fill="#1f2328">0.11</text>
+<rect x="288.0" y="389.8" width="23.0" height="2.2" fill="#56B4E9"><title>osmptparser v5, wasm in Chrome, Rosario: 0.63</title></rect>
+<text x="299.5" y="385.8" font-size="9" text-anchor="middle" fill="#1f2328">0.63</text>
+<rect x="314.0" y="384.2" width="23.0" height="7.8" fill="#E69F00"><title>JOSM validator, Rosario: 2.20</title></rect>
+<text x="325.5" y="380.2" font-size="9" text-anchor="middle" fill="#1f2328">2.20</text>
+<rect x="340.0" y="373.4" width="23.0" height="18.6" fill="#009E73"><title>PTNA, Rosario: 5.23</title></rect>
+<text x="351.5" y="369.4" font-size="9" text-anchor="middle" fill="#1f2328">5.23</text>
+<rect x="366.0" y="367.4" width="23.0" height="24.6" fill="#CC79A7"><title>pt_assistant, Rosario: 6.93</title></rect>
+<text x="377.5" y="363.4" font-size="9" text-anchor="middle" fill="#1f2328">6.93</text>
+<rect x="392.0" y="136.8" width="23.0" height="255.2" fill="#D55E00"><title>Osmose, Rosario: 71.9</title></rect>
+<text x="403.5" y="132.8" font-size="9" text-anchor="middle" fill="#1f2328">71.9</text>
+<text x="340.0" y="410" font-size="13" font-weight="600" text-anchor="middle" fill="#1f2328">Rosario</text>
+<text x="340.0" y="426" font-size="11" text-anchor="middle" fill="#57606a">160 routes</text>
+<rect x="442.0" y="391.1" width="23.0" height="0.9" fill="#0072B2"><title>osmptparser v5, Córdoba: 0.24</title></rect>
+<text x="453.5" y="387.1" font-size="9" text-anchor="middle" fill="#1f2328">0.24</text>
+<rect x="468.0" y="383.4" width="23.0" height="8.6" fill="#56B4E9"><title>osmptparser v5, wasm in Chrome, Córdoba: 2.42</title></rect>
+<text x="479.5" y="379.4" font-size="9" text-anchor="middle" fill="#1f2328">2.42</text>
+<rect x="494.0" y="382.6" width="23.0" height="9.4" fill="#E69F00"><title>JOSM validator, Córdoba: 2.66</title></rect>
+<text x="505.5" y="378.6" font-size="9" text-anchor="middle" fill="#1f2328">2.66</text>
+<rect x="520.0" y="345.5" width="23.0" height="46.5" fill="#009E73"><title>PTNA, Córdoba: 13.1</title></rect>
+<text x="531.5" y="341.5" font-size="9" text-anchor="middle" fill="#1f2328">13.1</text>
+<rect x="546.0" y="140.0" width="23.0" height="252.0" fill="#CC79A7"><title>pt_assistant, Córdoba: 71.0</title></rect>
+<text x="557.5" y="136.0" font-size="9" text-anchor="middle" fill="#1f2328">71.0</text>
+<rect x="572.0" y="90.0" width="23.0" height="302.0" fill="#D55E00"><title>Osmose, Córdoba: 497</title></rect>
+<polygon points="570.0,113 597.0,105 597.0,111 570.0,119" fill="#ffffff"/>
+<text x="583.5" y="86.0" font-size="9" text-anchor="middle" fill="#1f2328" font-weight="600">497</text>
+<text x="520.0" y="410" font-size="13" font-weight="600" text-anchor="middle" fill="#1f2328">Córdoba</text>
+<text x="520.0" y="426" font-size="11" text-anchor="middle" fill="#57606a">316 routes</text>
+<line x1="70" x2="610" y1="392" y2="392" stroke="#57606a"/>
+<line x1="700" x2="880" y1="392.0" y2="392.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="692" y="396.0" font-size="11" text-anchor="end" fill="#57606a">0 s</text>
+<line x1="700" x2="880" y1="335.2" y2="335.2" stroke="#d0d7de" stroke-width="1"/>
+<text x="692" y="339.2" font-size="11" text-anchor="end" fill="#57606a">20 s</text>
+<line x1="700" x2="880" y1="278.4" y2="278.4" stroke="#d0d7de" stroke-width="1"/>
+<text x="692" y="282.4" font-size="11" text-anchor="end" fill="#57606a">40 s</text>
+<line x1="700" x2="880" y1="221.6" y2="221.6" stroke="#d0d7de" stroke-width="1"/>
+<text x="692" y="225.6" font-size="11" text-anchor="end" fill="#57606a">60 s</text>
+<line x1="700" x2="880" y1="164.8" y2="164.8" stroke="#d0d7de" stroke-width="1"/>
+<text x="692" y="168.8" font-size="11" text-anchor="end" fill="#57606a">80 s</text>
+<line x1="700" x2="880" y1="108.0" y2="108.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="692" y="112.0" font-size="11" text-anchor="end" fill="#57606a">100 s</text>
+<rect x="712.0" y="383.9" width="23.0" height="8.1" fill="#0072B2"><title>osmptparser v5, Argentina: 2.86</title></rect>
+<text x="723.5" y="379.9" font-size="9" text-anchor="middle" fill="#1f2328">2.86</text>
+<rect x="738.0" y="351.4" width="23.0" height="40.6" fill="#56B4E9"><title>osmptparser v5, wasm in Chrome, Argentina: 14.3</title></rect>
+<text x="749.5" y="347.4" font-size="9" text-anchor="middle" fill="#1f2328">14.3</text>
+<rect x="764.0" y="362.5" width="23.0" height="29.5" fill="#E69F00"><title>JOSM validator, Argentina: 10.4</title></rect>
+<text x="775.5" y="358.5" font-size="9" text-anchor="middle" fill="#1f2328">10.4</text>
+<rect x="790.0" y="117.9" width="23.0" height="274.1" fill="#009E73"><title>PTNA, Argentina: 96.5</title></rect>
+<text x="801.5" y="113.9" font-size="9" text-anchor="middle" fill="#1f2328">96.5</text>
+<text x="827.5" y="387" font-size="9" text-anchor="middle" fill="#57606a">n/a</text>
+<rect x="842.0" y="90.0" width="23.0" height="302.0" fill="#D55E00"><title>Osmose, Argentina: 1,830</title></rect>
+<polygon points="840.0,113 867.0,105 867.0,111 840.0,119" fill="#ffffff"/>
+<text x="853.5" y="86.0" font-size="9" text-anchor="middle" fill="#1f2328" font-weight="600">1,830</text>
+<text x="790.0" y="410" font-size="13" font-weight="600" text-anchor="middle" fill="#1f2328">Argentina</text>
+<text x="790.0" y="426" font-size="11" text-anchor="middle" fill="#57606a">4,068 routes</text>
+<line x1="700" x2="880" y1="392" y2="392" stroke="#57606a"/>
+<text x="70" y="452" font-size="11" fill="#57606a">Linear scale. The cities and Argentina have separate scales. A bar with a break is taller than drawn.</text>
 </svg>
