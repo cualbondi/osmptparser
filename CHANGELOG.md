@@ -1,11 +1,3 @@
-## Unreleased
-
- - Added: `category` on every checker check and issue (`Check::category`, `Issue::category`, and in the JSON): `ptv2` when the rule is in the PTv2 proposal, `custom` when it is not. `checker::CHECKS` has it as a third element.
- - Changed **(breaking)**: four severities follow the category definitions of the README. `member_roles` and `member_order` are `warning` instead of `error` (the proposal says "should"), `platforms_off_ways` is `warning` instead of `error` (not in the proposal), `version_tag` is `warning` instead of `info`.
- - Added: 9 checker checks taken from PTNA, Osmose and pt_assistant (36 in total): `route_master_tags`, `name_format`, `platform_mode`, `ways_end_at_stops`, `ways_end_near_platforms`, `platforms_order`, `platforms_side`, `way_suitable` and `way_barriers`. Apart from the severities above, the results of the other checks and of the converter do not change. See the README for every check.
- - Added: check options `ways_end_near_platforms.max_distance_m` (30) and `platforms_side.driving_side` (`right` or `left`); `DrivingSide` exported at the crate root.
- - Added: `Relation::route_masters` (id and tags of the `type=route_master` relations the route is a member of) and `RouteMaster`, exported at the crate root.
-
 ## v5.0.0
 
 PTv2 checker, converter report and options. Breaking release.
@@ -13,7 +5,7 @@ PTv2 checker, converter report and options. Breaking release.
  - Changed **(breaking)**: `Parser::new_ptv2(pbf, cpus, &options)` takes the options; `Parser::get_public_transports()` lost its `gap` argument (`convert.workarounds.join_gaps.max_gap_m`).
  - Changed **(breaking)**: `PublicTransport::parse_status` and `properties.parse_status` of its GeoJSON are removed; `properties.checker` and `properties.converter` replace them. Converter checks keep the v4 `code`: 0 is every check `ok`, 103 is `sorted` and `gaps_joined` both `warning`. Routes whose loops were spliced or spurs driven back (`Sorted` before) now say so in `loops_spliced` and `spurs_driven_back`.
  - Changed **(breaking)**: CLI `--gap` only applies to areas; with `--filter-ptv2` it is an error that points to `--config`.
- - Added: `PublicTransport::checker`, a report of 27 checks of the relation against Public Transport v2 (tags, members, stops, ways), independent of the converter. See the README for every check.
+ - Added: `PublicTransport::checker`, a report of 36 checks of the relation against Public Transport v2 (tags, members, stops, ways), independent of the converter. See the README for every check.
  - Added: `PublicTransport::converter`, a report of the workarounds needed to build the linestring: `sorted`, `gaps_joined`, `way_removed`, `group_removed`, `duplicates_removed`, `loops_spliced`, `spurs_driven_back` and `broken`.
  - Added: `Options` (`Default`, `Options::from_json`, `serde::Deserialize`): the `route=*` `modes` loaded, the checks that run and their thresholds, and the workarounds the converter may use and their thresholds. `{}` gives the same geometry as v4.3.1 with a gap of 150 m.
  - Added: CLI `--config <file.json>` with the options of `--filter-ptv2`.
@@ -24,6 +16,11 @@ PTv2 checker, converter report and options. Breaking release.
  - Added: WebAssembly build (`wasm-pack build`) with a JavaScript `ptv2(data, options)` function that checks and converts the routes of an OSM JSON or OSM XML document. It has no PBF reader and no threads.
  - Changed: `cpus` of 1 runs without spawning threads.
  - Added: a route_master and a relation member in `tests/areas.osm`; `tests/v4.3.1.json` with the geometry and parse status v4.3.1 gave for every fixture.
+ - Added: `category` on every checker check and issue (`Check::category`, `Issue::category`, and in the JSON): `ptv2` when the rule is in the PTv2 proposal, `custom` when it is not. `checker::CHECKS` has it as a third element.
+ - Added: severities follow the category definitions of the README: `error` and `warning` for `ptv2` checks (mandatory, or recommended and "should"), `info` or `warning` for `custom` checks.
+ - Added: 9 checker checks taken from PTNA, Osmose and pt_assistant (36 in total): `route_master_tags`, `name_format`, `platform_mode`, `ways_end_at_stops`, `ways_end_near_platforms`, `platforms_order`, `platforms_side`, `way_suitable` and `way_barriers`. See the README for every check.
+ - Added: check options `ways_end_near_platforms.max_distance_m` (30) and `platforms_side.driving_side` (`right` or `left`); `DrivingSide` exported at the crate root.
+ - Added: `Relation::route_masters` (id and tags of the `type=route_master` relations the route is a member of) and `RouteMaster`, exported at the crate root.
 
 ## v4.3.1
 
