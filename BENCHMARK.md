@@ -50,17 +50,21 @@ Seconds, median of three runs.
 | Tool | La Plata | Rosario | Córdoba | Argentina |
 |---|---:|---:|---:|---:|
 | osmptparser v5 | 0.10 | 0.11 | 0.24 | 2.86 |
+| osmptparser v5, wasm in Chrome | 0.45 | 0.63 | 2.42 | 14.3 |
 | JOSM validator | 2.10 | 2.20 | 2.66 | 10.4 |
 | PTNA | 3.96 | 5.23 | 13.1 | 96.5 |
 | pt_assistant | 7.61 | 6.93 | 71.0 | n/a |
 | Osmose | 30.0 | 71.9 | 497 | 1,830 |
 
+The wasm row is the browser build in headless Chrome, reading the same XML route extract as PTNA and JOSM on one thread. It is the median of six `ptv2` calls and excludes starting the browser and fetching the file; see [In the browser](#in-the-browser).
+
 The same medians as a multiple of the osmptparser time:
 
 | Tool | La Plata | Rosario | Córdoba | Argentina |
 |---|---:|---:|---:|---:|
-| osmptparser v5 | 1× | 1× | 1× | 1× |
-| JOSM validator | 21× | 20× | 11× | 4× |
+| osmptparser v5 | 1.0× | 1.0× | 1.0× | 1.0× |
+| osmptparser v5, wasm in Chrome | 4.5× | 5.7× | 10× | 5.0× |
+| JOSM validator | 21× | 20× | 11× | 3.6× |
 | PTNA | 40× | 48× | 54× | 34× |
 | pt_assistant | 76× | 63× | 296× | n/a |
 | Osmose | 300× | 654× | 2,073× | 640× |
@@ -117,10 +121,13 @@ Wall seconds from the PBF to the result: the median check time plus the preparat
 | Tool | La Plata | Rosario | Córdoba | Argentina |
 |---|---:|---:|---:|---:|
 | osmptparser v5 | 0.10 | 0.11 | 0.24 | 2.86 |
+| osmptparser v5, wasm in Chrome | 1.86 | 2.20 | 4.08 | 19.9 |
 | JOSM validator | 3.51 | 3.77 | 4.32 | 15.9 |
 | PTNA | 5.37 | 6.80 | 14.7 | 102 |
 | pt_assistant | 9.02 | 8.50 | 72.7 | n/a |
 | Osmose | 60.2 | 116 | 551 | 4,716 |
+
+The wasm row adds the `osmium tags-filter` time, because the browser build read that XML extract.
 
 ### Findings reported
 
@@ -219,11 +226,19 @@ For Osmose, each dataset was added to `osmose_config.py` as a country with proje
 
 ## Raw runs
 
+The wasm rows are the second and third `ptv2` calls of each of the three browser pages.
+
 | Dataset | Tool | Run | Wall s | CPU s (user + sys) | Peak RSS MB |
 |---|---:|---:|---:|---:|---:|
 | La Plata | osmptparser v5 | 1 | 0.10 | 0.43 | 36 |
 | La Plata | osmptparser v5 | 2 | 0.10 | 0.45 | 36 |
 | La Plata | osmptparser v5 | 3 | 0.09 | 0.43 | 36 |
+| La Plata | osmptparser v5, wasm in Chrome | 1 | 0.44 | n/a | n/a |
+| La Plata | osmptparser v5, wasm in Chrome | 2 | 0.44 | n/a | n/a |
+| La Plata | osmptparser v5, wasm in Chrome | 3 | 0.45 | n/a | n/a |
+| La Plata | osmptparser v5, wasm in Chrome | 4 | 0.45 | n/a | n/a |
+| La Plata | osmptparser v5, wasm in Chrome | 5 | 0.46 | n/a | n/a |
+| La Plata | osmptparser v5, wasm in Chrome | 6 | 0.47 | n/a | n/a |
 | La Plata | JOSM validator | 1 | 2.10 | 8.09 | 335 |
 | La Plata | JOSM validator | 2 | 2.09 | 8.20 | 340 |
 | La Plata | JOSM validator | 3 | 2.23 | 8.75 | 347 |
@@ -239,6 +254,12 @@ For Osmose, each dataset was added to `osmose_config.py` as a country with proje
 | Rosario | osmptparser v5 | 1 | 0.12 | 0.58 | 51 |
 | Rosario | osmptparser v5 | 2 | 0.11 | 0.50 | 52 |
 | Rosario | osmptparser v5 | 3 | 0.10 | 0.47 | 52 |
+| Rosario | osmptparser v5, wasm in Chrome | 1 | 0.63 | n/a | n/a |
+| Rosario | osmptparser v5, wasm in Chrome | 2 | 0.62 | n/a | n/a |
+| Rosario | osmptparser v5, wasm in Chrome | 3 | 0.64 | n/a | n/a |
+| Rosario | osmptparser v5, wasm in Chrome | 4 | 0.62 | n/a | n/a |
+| Rosario | osmptparser v5, wasm in Chrome | 5 | 0.63 | n/a | n/a |
+| Rosario | osmptparser v5, wasm in Chrome | 6 | 0.63 | n/a | n/a |
 | Rosario | JOSM validator | 1 | 2.24 | 8.35 | 356 |
 | Rosario | JOSM validator | 2 | 2.11 | 7.90 | 355 |
 | Rosario | JOSM validator | 3 | 2.20 | 8.24 | 354 |
@@ -254,6 +275,12 @@ For Osmose, each dataset was added to `osmose_config.py` as a country with proje
 | Córdoba | osmptparser v5 | 1 | 0.24 | 1.22 | 88 |
 | Córdoba | osmptparser v5 | 2 | 0.23 | 1.14 | 87 |
 | Córdoba | osmptparser v5 | 3 | 0.24 | 1.17 | 87 |
+| Córdoba | osmptparser v5, wasm in Chrome | 1 | 2.38 | n/a | n/a |
+| Córdoba | osmptparser v5, wasm in Chrome | 2 | 2.37 | n/a | n/a |
+| Córdoba | osmptparser v5, wasm in Chrome | 3 | 2.66 | n/a | n/a |
+| Córdoba | osmptparser v5, wasm in Chrome | 4 | 2.38 | n/a | n/a |
+| Córdoba | osmptparser v5, wasm in Chrome | 5 | 2.45 | n/a | n/a |
+| Córdoba | osmptparser v5, wasm in Chrome | 6 | 2.58 | n/a | n/a |
 | Córdoba | JOSM validator | 1 | 2.64 | 9.30 | 581 |
 | Córdoba | JOSM validator | 2 | 2.66 | 9.29 | 578 |
 | Córdoba | JOSM validator | 3 | 2.71 | 9.66 | 573 |
@@ -269,6 +296,12 @@ For Osmose, each dataset was added to `osmose_config.py` as a country with proje
 | Argentina | osmptparser v5 | 1 | 3.70 | 20.9 | 530 |
 | Argentina | osmptparser v5 | 2 | 2.83 | 16.7 | 544 |
 | Argentina | osmptparser v5 | 3 | 2.86 | 16.7 | 545 |
+| Argentina | osmptparser v5, wasm in Chrome | 1 | 14.3 | n/a | n/a |
+| Argentina | osmptparser v5, wasm in Chrome | 2 | 13.8 | n/a | n/a |
+| Argentina | osmptparser v5, wasm in Chrome | 3 | 14.5 | n/a | n/a |
+| Argentina | osmptparser v5, wasm in Chrome | 4 | 14.7 | n/a | n/a |
+| Argentina | osmptparser v5, wasm in Chrome | 5 | 14.3 | n/a | n/a |
+| Argentina | osmptparser v5, wasm in Chrome | 6 | 14.2 | n/a | n/a |
 | Argentina | JOSM validator | 1 | 9.57 | 22.4 | 1,400 |
 | Argentina | JOSM validator | 2 | 12.8 | 33.5 | 1,406 |
 | Argentina | JOSM validator | 3 | 10.4 | 25.1 | 1,400 |
