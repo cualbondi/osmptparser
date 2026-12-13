@@ -105,42 +105,13 @@ let relation = parser.get_relation_from_id(85965);
 
 The library builds to WebAssembly with [wasm-pack](https://github.com/wasm-bindgen/wasm-pack), to check a route in the browser while it is edited. The wasm build reads OSM JSON and OSM XML, not PBF, and uses no threads.
 
-It is published to npm as [osmptparser](https://www.npmjs.com/package/osmptparser) on every release tag.
-
-### In the browser, from a CDN
-
-Nothing to install or build: a page imports the module from [jsDelivr](https://www.jsdelivr.com/package/npm/osmptparser) (or from `https://unpkg.com/osmptparser@5.0.0/osmptparser.js`), and `init()` fetches the `.wasm` file from next to it.
-
-```html
-<script type="module">
-  import init, { ptv2 } from "https://cdn.jsdelivr.net/npm/osmptparser@5.0.0/osmptparser.js";
-
-  await init();
-  // the text of an OSM JSON or OSM XML document with the route relation, its ways and their nodes, and its stops
-  const data = await (await fetch("https://api.openstreetmap.org/api/0.6/relation/5317321/full.json")).text();
-  // the options as JSON text, "" for the defaults
-  const routes = JSON.parse(ptv2(data, ""));
-  // one GeoJSON per route of the document, the same as --filter-ptv2 gives
-  console.log(routes[0].properties.checker.issues, routes[0].properties.converter.issues);
-</script>
-```
-
-### With npm
-
-```
-npm install osmptparser
-```
+It is published to npm as [osmptparser](https://www.npmjs.com/package/osmptparser) on every release tag, so it can be installed with `npm install osmptparser` or imported from a CDN with no build:
 
 ```js
-import init, { ptv2 } from "osmptparser";
-
-await init();
-const routes = JSON.parse(ptv2(data, JSON.stringify({ convert: { workarounds: { join_gaps: { max_gap_m: 50 } } } })));
+import init, { ptv2 } from "https://cdn.jsdelivr.net/npm/osmptparser@5.0.0/osmptparser.js";
 ```
 
-This works with a bundler that handles `new URL("osmptparser_bg.wasm", import.meta.url)`, like Vite or webpack 5.
-
-### Build it yourself
+To build it yourself:
 
 ```
 wasm-pack build --release --target web      # or bundler, nodejs
@@ -148,6 +119,14 @@ wasm-pack build --release --target web      # or bundler, nodejs
 
 ```js
 import init, { ptv2 } from "./pkg/osmptparser.js";
+
+await init();
+// the text of an OSM JSON or OSM XML document with the route relation, its ways and their nodes, and its stops
+const data = await (await fetch("https://api.openstreetmap.org/api/0.6/relation/5317321/full.json")).text();
+// the options as JSON text, "" for the defaults
+const routes = JSON.parse(ptv2(data, JSON.stringify({ convert: { workarounds: { join_gaps: { max_gap_m: 50 } } } })));
+// one GeoJSON per route of the document, the same as --filter-ptv2 gives
+console.log(routes[0].properties.checker.issues, routes[0].properties.converter.issues);
 ```
 
 `ptv2` throws an `Error` for a document or options it cannot read. Element ids must not be negative: give the elements created in an editor a positive placeholder id.
