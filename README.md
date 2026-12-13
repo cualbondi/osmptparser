@@ -260,6 +260,12 @@ A warning for each workaround that was applied, an error only when no line could
 
 v4 code 0 is every converter check `ok`; v4 code 103 is `sorted` and `gaps_joined` both `warning`.
 
+## Benchmark
+
+Time to check every public transport route in the same data, compared with four other checkers. The tools run different checks on different input formats; [BENCHMARK.md](BENCHMARK.md) has the method, the caveats and all measurements.
+
+![Wall time to check every public transport route, per tool and dataset](docs/benchmark/benchmark.svg)
+
 ## Run CI linter + recommendations + tests
 
 ```
