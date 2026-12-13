@@ -1,0 +1,2345 @@
+{
+ "version": 0.6,
+ "generator": "osmptparser tests",
+ "elements": [
+  {
+   "type": "node",
+   "id": 453503528,
+   "lat": -27.4812843,
+   "lon": -55.1103422,
+   "timestamp": "2018-03-09T00:52:45Z",
+   "version": 10
+  },
+  {
+   "type": "node",
+   "id": 453503529,
+   "lat": -27.4810396,
+   "lon": -55.1105235,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 12
+  },
+  {
+   "type": "node",
+   "id": 453505938,
+   "lat": -27.4869929,
+   "lon": -55.1220155,
+   "timestamp": "2015-08-30T03:15:02Z",
+   "version": 13
+  },
+  {
+   "type": "node",
+   "id": 453506028,
+   "lat": -27.4861311,
+   "lon": -55.1197841,
+   "timestamp": "2016-05-23T05:02:20Z",
+   "version": 12
+  },
+  {
+   "type": "node",
+   "id": 453506030,
+   "lat": -27.4865568,
+   "lon": -55.1209089,
+   "timestamp": "2018-12-18T12:32:57Z",
+   "version": 12,
+   "tags": {
+    "highway": "traffic_signals"
+   }
+  },
+  {
+   "type": "node",
+   "id": 453507392,
+   "lat": -27.4867744,
+   "lon": -55.1214481,
+   "timestamp": "2015-08-30T03:15:02Z",
+   "version": 7
+  },
+  {
+   "type": "node",
+   "id": 453676091,
+   "lat": -27.4840271,
+   "lon": -55.1181853,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 13
+  },
+  {
+   "type": "node",
+   "id": 453676092,
+   "lat": -27.4842819,
+   "lon": -55.118053,
+   "timestamp": "2018-10-19T06:27:14Z",
+   "version": 10
+  },
+  {
+   "type": "node",
+   "id": 453676093,
+   "lat": -27.4852431,
+   "lon": -55.1175773,
+   "timestamp": "2015-08-29T22:43:12Z",
+   "version": 11
+  },
+  {
+   "type": "node",
+   "id": 453676094,
+   "lat": -27.4859784,
+   "lon": -55.1172273,
+   "timestamp": "2018-10-19T06:27:14Z",
+   "version": 18
+  },
+  {
+   "type": "node",
+   "id": 453687851,
+   "lat": -27.4822538,
+   "lon": -55.1098634,
+   "timestamp": "2018-03-28T03:47:14Z",
+   "version": 11
+  },
+  {
+   "type": "node",
+   "id": 453688407,
+   "lat": -27.4827274,
+   "lon": -55.1148595,
+   "timestamp": "2018-10-19T06:27:14Z",
+   "version": 15
+  },
+  {
+   "type": "node",
+   "id": 453688786,
+   "lat": -27.4832388,
+   "lon": -55.109377,
+   "timestamp": "2018-03-28T03:47:13Z",
+   "version": 13
+  },
+  {
+   "type": "node",
+   "id": 453689213,
+   "lat": -27.4826845,
+   "lon": -55.1077273,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 6
+  },
+  {
+   "type": "node",
+   "id": 453689215,
+   "lat": -27.4831071,
+   "lon": -55.1078929,
+   "timestamp": "2014-12-13T05:35:39Z",
+   "version": 5
+  },
+  {
+   "type": "node",
+   "id": 453689219,
+   "lat": -27.4843318,
+   "lon": -55.1073057,
+   "timestamp": "2015-08-29T05:03:38Z",
+   "version": 8
+  },
+  {
+   "type": "node",
+   "id": 453689399,
+   "lat": -27.4846888,
+   "lon": -55.1082053,
+   "timestamp": "2015-08-29T05:38:48Z",
+   "version": 10
+  },
+  {
+   "type": "node",
+   "id": 453870828,
+   "lat": -27.4836149,
+   "lon": -55.1170959,
+   "timestamp": "2018-10-19T06:27:14Z",
+   "version": 11
+  },
+  {
+   "type": "node",
+   "id": 455739314,
+   "lat": -27.4814661,
+   "lon": -55.1115998,
+   "timestamp": "2018-03-09T00:52:45Z",
+   "version": 10
+  },
+  {
+   "type": "node",
+   "id": 455743510,
+   "lat": -27.4806453,
+   "lon": -55.1087132,
+   "timestamp": "2018-03-09T00:52:45Z",
+   "version": 4
+  },
+  {
+   "type": "node",
+   "id": 455743519,
+   "lat": -27.4819113,
+   "lon": -55.1127346,
+   "timestamp": "2018-03-09T00:52:45Z",
+   "version": 10,
+   "tags": {
+    "highway": "traffic_signals",
+    "traffic_signals": "signal"
+   }
+  },
+  {
+   "type": "node",
+   "id": 455745672,
+   "lat": -27.4823073,
+   "lon": -55.1138011,
+   "timestamp": "2018-10-19T06:27:14Z",
+   "version": 11
+  },
+  {
+   "type": "node",
+   "id": 455747718,
+   "lat": -27.4831721,
+   "lon": -55.1159802,
+   "timestamp": "2018-10-19T06:27:14Z",
+   "version": 11
+  },
+  {
+   "type": "node",
+   "id": 455747727,
+   "lat": -27.4825333,
+   "lon": -55.1077974,
+   "timestamp": "2011-04-18T22:38:02Z",
+   "version": 5
+  },
+  {
+   "type": "node",
+   "id": 455748993,
+   "lat": -27.480384,
+   "lon": -55.1088555,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 8
+  },
+  {
+   "type": "node",
+   "id": 461627063,
+   "lat": -27.4857235,
+   "lon": -55.1187484,
+   "timestamp": "2016-05-23T05:02:20Z",
+   "version": 14,
+   "tags": {
+    "highway": "traffic_signals"
+   }
+  },
+  {
+   "type": "node",
+   "id": 461627064,
+   "lat": -27.4855689,
+   "lon": -55.1183555,
+   "timestamp": "2016-05-23T05:02:20Z",
+   "version": 10,
+   "tags": {
+    "highway": "traffic_signals"
+   }
+  },
+  {
+   "type": "node",
+   "id": 461644010,
+   "lat": -27.4874216,
+   "lon": -55.1231291,
+   "timestamp": "2015-08-30T03:15:03Z",
+   "version": 14
+  },
+  {
+   "type": "node",
+   "id": 464665677,
+   "lat": -27.4898113,
+   "lon": -55.1231988,
+   "timestamp": "2019-02-14T11:35:10Z",
+   "version": 17,
+   "tags": {
+    "highway": "traffic_signals"
+   }
+  },
+  {
+   "type": "node",
+   "id": 464710848,
+   "lat": -27.4888068,
+   "lon": -55.1236937,
+   "timestamp": "2015-08-30T03:15:03Z",
+   "version": 13
+  },
+  {
+   "type": "node",
+   "id": 464710849,
+   "lat": -27.4878241,
+   "lon": -55.1241745,
+   "timestamp": "2015-08-30T03:15:03Z",
+   "version": 11
+  },
+  {
+   "type": "node",
+   "id": 464736493,
+   "lat": -27.481098,
+   "lon": -55.1106614,
+   "timestamp": "2018-03-09T00:52:45Z",
+   "version": 8
+  },
+  {
+   "type": "node",
+   "id": 483101608,
+   "lat": -27.4822807,
+   "lon": -55.1079218,
+   "timestamp": "2011-04-18T21:58:59Z",
+   "version": 3
+  },
+  {
+   "type": "node",
+   "id": 483169276,
+   "lat": -27.4802794,
+   "lon": -55.1085518,
+   "timestamp": "2018-03-07T00:52:43Z",
+   "version": 8
+  },
+  {
+   "type": "node",
+   "id": 483169298,
+   "lat": -27.4794259,
+   "lon": -55.1063607,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 6
+  },
+  {
+   "type": "node",
+   "id": 483184903,
+   "lat": -27.4789092,
+   "lon": -55.1013683,
+   "timestamp": "2018-03-11T06:13:39Z",
+   "version": 7
+  },
+  {
+   "type": "node",
+   "id": 483184908,
+   "lat": -27.4779517,
+   "lon": -55.1018076,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 6
+  },
+  {
+   "type": "node",
+   "id": 483184911,
+   "lat": -27.478533,
+   "lon": -55.1040871,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 5
+  },
+  {
+   "type": "node",
+   "id": 568532765,
+   "lat": -27.4795348,
+   "lon": -55.1066207,
+   "timestamp": "2021-11-05T17:42:47Z",
+   "version": 9
+  },
+  {
+   "type": "node",
+   "id": 568546623,
+   "lat": -27.4944605,
+   "lon": -55.1258501,
+   "timestamp": "2019-02-13T12:46:02Z",
+   "version": 10
+  },
+  {
+   "type": "node",
+   "id": 568546634,
+   "lat": -27.4947883,
+   "lon": -55.1267411,
+   "timestamp": "2014-12-15T05:25:31Z",
+   "version": 6
+  },
+  {
+   "type": "node",
+   "id": 568546699,
+   "lat": -27.498616,
+   "lon": -55.1269215,
+   "timestamp": "2014-12-15T05:25:31Z",
+   "version": 4
+  },
+  {
+   "type": "node",
+   "id": 568549395,
+   "lat": -27.5029196,
+   "lon": -55.1293278,
+   "timestamp": "2014-12-15T05:04:46Z",
+   "version": 4
+  },
+  {
+   "type": "node",
+   "id": 568553302,
+   "lat": -27.5024373,
+   "lon": -55.1277465,
+   "timestamp": "2014-12-15T05:04:46Z",
+   "version": 6
+  },
+  {
+   "type": "node",
+   "id": 568553325,
+   "lat": -27.5061719,
+   "lon": -55.1287129,
+   "timestamp": "2014-12-15T05:04:46Z",
+   "version": 5
+  },
+  {
+   "type": "node",
+   "id": 568553333,
+   "lat": -27.5068757,
+   "lon": -55.1284335,
+   "timestamp": "2015-05-03T15:33:24Z",
+   "version": 5
+  },
+  {
+   "type": "node",
+   "id": 568553350,
+   "lat": -27.5027491,
+   "lon": -55.1287493,
+   "timestamp": "2014-12-15T05:04:46Z",
+   "version": 6
+  },
+  {
+   "type": "node",
+   "id": 1030704028,
+   "lat": -27.4906263,
+   "lon": -55.1251815,
+   "timestamp": "2019-02-13T12:53:35Z",
+   "version": 8
+  },
+  {
+   "type": "node",
+   "id": 1030704031,
+   "lat": -27.4919089,
+   "lon": -55.1271266,
+   "timestamp": "2018-02-26T19:40:48Z",
+   "version": 7
+  },
+  {
+   "type": "node",
+   "id": 1030704035,
+   "lat": -27.4955867,
+   "lon": -55.1288313,
+   "timestamp": "2014-12-15T05:25:30Z",
+   "version": 6
+  },
+  {
+   "type": "node",
+   "id": 1030704063,
+   "lat": -27.4910603,
+   "lon": -55.126258,
+   "timestamp": "2019-02-13T12:46:02Z",
+   "version": 9
+  },
+  {
+   "type": "node",
+   "id": 1030704074,
+   "lat": -27.4914697,
+   "lon": -55.127349,
+   "timestamp": "2019-02-13T12:46:02Z",
+   "version": 8
+  },
+  {
+   "type": "node",
+   "id": 1030704124,
+   "lat": -27.4902419,
+   "lon": -55.1241834,
+   "timestamp": "2019-02-13T12:53:35Z",
+   "version": 8
+  },
+  {
+   "type": "node",
+   "id": 1030704125,
+   "lat": -27.4949548,
+   "lon": -55.1271837,
+   "timestamp": "2019-02-14T13:22:23Z",
+   "version": 8
+  },
+  {
+   "type": "node",
+   "id": 1030704138,
+   "lat": -27.4927971,
+   "lon": -55.1266735,
+   "timestamp": "2015-08-30T03:15:02Z",
+   "version": 6
+  },
+  {
+   "type": "node",
+   "id": 1030704185,
+   "lat": -27.4936464,
+   "lon": -55.1262656,
+   "timestamp": "2015-08-30T03:15:02Z",
+   "version": 6
+  },
+  {
+   "type": "node",
+   "id": 1030704192,
+   "lat": -27.4885242,
+   "lon": -55.123832,
+   "timestamp": "2015-08-30T03:15:02Z",
+   "version": 11
+  },
+  {
+   "type": "node",
+   "id": 1030713566,
+   "lat": -27.4981275,
+   "lon": -55.1273474,
+   "timestamp": "2011-04-18T22:06:15Z",
+   "version": 4
+  },
+  {
+   "type": "node",
+   "id": 1030713631,
+   "lat": -27.4972228,
+   "lon": -55.1279599,
+   "timestamp": "2019-02-14T13:22:23Z",
+   "version": 5
+  },
+  {
+   "type": "node",
+   "id": 1030713646,
+   "lat": -27.4997277,
+   "lon": -55.125679,
+   "timestamp": "2014-12-15T05:43:07Z",
+   "version": 5
+  },
+  {
+   "type": "node",
+   "id": 1030713720,
+   "lat": -27.4996096,
+   "lon": -55.1257217,
+   "timestamp": "2015-05-03T16:17:59Z",
+   "version": 5
+  },
+  {
+   "type": "node",
+   "id": 1030713793,
+   "lat": -27.5015585,
+   "lon": -55.1249486,
+   "timestamp": "2016-10-24T21:50:18Z",
+   "version": 8
+  },
+  {
+   "type": "node",
+   "id": 1030713850,
+   "lat": -27.496286,
+   "lon": -55.1284427,
+   "timestamp": "2012-09-29T20:09:34Z",
+   "version": 5
+  },
+  {
+   "type": "node",
+   "id": 1030783982,
+   "lat": -27.5051932,
+   "lon": -55.1290997,
+   "timestamp": "2018-05-09T02:59:18Z",
+   "version": 5
+  },
+  {
+   "type": "node",
+   "id": 1030784132,
+   "lat": -27.5021058,
+   "lon": -55.1266478,
+   "timestamp": "2014-12-15T05:04:46Z",
+   "version": 5
+  },
+  {
+   "type": "node",
+   "id": 1122534047,
+   "lat": -27.4810697,
+   "lon": -55.1085079,
+   "timestamp": "2011-04-18T22:06:12Z",
+   "version": 3
+  },
+  {
+   "type": "node",
+   "id": 1122534097,
+   "lat": -27.4820037,
+   "lon": -55.1099869,
+   "timestamp": "2018-03-28T03:47:14Z",
+   "version": 8
+  },
+  {
+   "type": "node",
+   "id": 1122534111,
+   "lat": -27.4825061,
+   "lon": -55.1078112,
+   "timestamp": "2011-04-18T22:51:02Z",
+   "version": 3
+  },
+  {
+   "type": "node",
+   "id": 1122556075,
+   "lat": -27.483605,
+   "lon": -55.1076536,
+   "timestamp": "2014-12-13T05:35:38Z",
+   "version": 4
+  },
+  {
+   "type": "node",
+   "id": 1245546143,
+   "lat": -27.479857,
+   "lon": -55.1009012,
+   "timestamp": "2018-03-11T06:13:39Z",
+   "version": 4
+  },
+  {
+   "type": "node",
+   "id": 1245546152,
+   "lat": -27.4791026,
+   "lon": -55.1018608,
+   "timestamp": "2018-03-02T00:03:13Z",
+   "version": 4
+  },
+  {
+   "type": "node",
+   "id": 1245546158,
+   "lat": -27.4781104,
+   "lon": -55.1029988,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 3
+  },
+  {
+   "type": "node",
+   "id": 1245546174,
+   "lat": -27.4793744,
+   "lon": -55.0995561,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 4
+  },
+  {
+   "type": "node",
+   "id": 1245546190,
+   "lat": -27.480286,
+   "lon": -55.1019435,
+   "timestamp": "2011-04-18T21:32:03Z",
+   "version": 2
+  },
+  {
+   "type": "node",
+   "id": 1245546242,
+   "lat": -27.479312,
+   "lon": -55.1024109,
+   "timestamp": "2018-03-02T00:03:13Z",
+   "version": 4
+  },
+  {
+   "type": "node",
+   "id": 1245546251,
+   "lat": -27.4794636,
+   "lon": -55.0999158,
+   "timestamp": "2018-03-11T06:13:39Z",
+   "version": 4
+  },
+  {
+   "type": "node",
+   "id": 1245546255,
+   "lat": -27.4800641,
+   "lon": -55.1013948,
+   "timestamp": "2011-04-18T22:50:55Z",
+   "version": 2
+  },
+  {
+   "type": "node",
+   "id": 1245546284,
+   "lat": -27.4794267,
+   "lon": -55.0998373,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 4
+  },
+  {
+   "type": "node",
+   "id": 1245546317,
+   "lat": -27.4792988,
+   "lon": -55.0993208,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 3
+  },
+  {
+   "type": "node",
+   "id": 1245706224,
+   "lat": -27.4977094,
+   "lon": -55.1276788,
+   "timestamp": "2011-04-18T21:47:09Z",
+   "version": 2
+  },
+  {
+   "type": "node",
+   "id": 1248364553,
+   "lat": -27.5052707,
+   "lon": -55.1290846,
+   "timestamp": "2018-05-09T02:59:18Z",
+   "version": 5
+  },
+  {
+   "type": "node",
+   "id": 1452188357,
+   "lat": -27.4776945,
+   "lon": -55.1019286,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 3
+  },
+  {
+   "type": "node",
+   "id": 1452188374,
+   "lat": -27.4780017,
+   "lon": -55.0989879,
+   "timestamp": "2014-12-15T14:25:17Z",
+   "version": 2
+  },
+  {
+   "type": "node",
+   "id": 1452188398,
+   "lat": -27.4789768,
+   "lon": -55.0984882,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 2
+  },
+  {
+   "type": "node",
+   "id": 1452188401,
+   "lat": -27.4791217,
+   "lon": -55.0988615,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 2
+  },
+  {
+   "type": "node",
+   "id": 1452188404,
+   "lat": -27.4791743,
+   "lon": -55.0989872,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 2
+  },
+  {
+   "type": "node",
+   "id": 1935964403,
+   "lat": -27.480214,
+   "lon": -55.1082383,
+   "timestamp": "2018-03-09T00:52:45Z",
+   "version": 3,
+   "tags": {
+    "traffic_calming": "hump"
+   }
+  },
+  {
+   "type": "node",
+   "id": 1935980364,
+   "lat": -27.482323,
+   "lon": -55.107901,
+   "timestamp": "2012-09-27T22:05:16Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 1936743431,
+   "lat": -27.4838483,
+   "lon": -55.1075366,
+   "timestamp": "2014-12-13T05:35:39Z",
+   "version": 2
+  },
+  {
+   "type": "node",
+   "id": 1936743450,
+   "lat": -27.4843993,
+   "lon": -55.1088039,
+   "timestamp": "2018-03-25T12:47:14Z",
+   "version": 5
+  },
+  {
+   "type": "node",
+   "id": 1956802944,
+   "lat": -27.4841429,
+   "lon": -55.107395,
+   "timestamp": "2014-12-13T05:35:39Z",
+   "version": 2
+  },
+  {
+   "type": "node",
+   "id": 2084383493,
+   "lat": -27.5025742,
+   "lon": -55.128181,
+   "timestamp": "2015-05-03T16:17:57Z",
+   "version": 3
+  },
+  {
+   "type": "node",
+   "id": 2639758480,
+   "lat": -27.4848341,
+   "lon": -55.1085892,
+   "timestamp": "2015-08-29T05:03:38Z",
+   "version": 4
+  },
+  {
+   "type": "node",
+   "id": 3232462116,
+   "lat": -27.479705,
+   "lon": -55.1069049,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 4
+  },
+  {
+   "type": "node",
+   "id": 3232462121,
+   "lat": -27.4802588,
+   "lon": -55.1084655,
+   "timestamp": "2014-12-13T05:35:35Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 3235660967,
+   "lat": -27.4990424,
+   "lon": -55.1264037,
+   "timestamp": "2014-12-15T05:43:06Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 3495230950,
+   "lat": -27.5067067,
+   "lon": -55.1285006,
+   "timestamp": "2015-05-03T15:33:20Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 3495303222,
+   "lat": -27.503031,
+   "lon": -55.1296133,
+   "timestamp": "2015-05-03T16:17:55Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 3495303223,
+   "lat": -27.5030879,
+   "lon": -55.1297036,
+   "timestamp": "2018-05-09T02:59:18Z",
+   "version": 2
+  },
+  {
+   "type": "node",
+   "id": 3495303224,
+   "lat": -27.5019693,
+   "lon": -55.1262018,
+   "timestamp": "2015-05-03T16:17:55Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 3495303403,
+   "lat": -27.4987236,
+   "lon": -55.1267908,
+   "timestamp": "2015-05-03T16:17:57Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 3495303407,
+   "lat": -27.4994602,
+   "lon": -55.1259013,
+   "timestamp": "2015-05-03T16:17:57Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 3495349929,
+   "lat": -27.4801539,
+   "lon": -55.1080538,
+   "timestamp": "2015-05-03T16:41:59Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 3495436413,
+   "lat": -27.479341,
+   "lon": -55.0994483,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 2
+  },
+  {
+   "type": "node",
+   "id": 3627421331,
+   "lat": -27.4856974,
+   "lon": -55.118682,
+   "timestamp": "2016-05-23T05:02:20Z",
+   "version": 5
+  },
+  {
+   "type": "node",
+   "id": 4079992160,
+   "lat": -27.4840705,
+   "lon": -55.1089663,
+   "timestamp": "2018-03-25T12:47:14Z",
+   "version": 2
+  },
+  {
+   "type": "node",
+   "id": 5023240734,
+   "lat": -27.5020071,
+   "lon": -55.1263255,
+   "timestamp": "2017-08-09T01:52:16Z",
+   "version": 1,
+   "tags": {
+    "traffic_calming": "hump"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5446828936,
+   "lat": -27.4780064,
+   "lon": -55.1027523,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 2,
+   "tags": {
+    "traffic_calming": "hump"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5446837526,
+   "lat": -27.4793538,
+   "lon": -55.1061531,
+   "timestamp": "2018-03-02T01:31:43Z",
+   "version": 1,
+   "tags": {
+    "traffic_calming": "hump"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5502637218,
+   "lat": -27.4833476,
+   "lon": -55.1093233,
+   "timestamp": "2018-03-25T12:47:14Z",
+   "version": 2,
+   "tags": {
+    "traffic_calming": "dip"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5503044579,
+   "lat": -27.484779,
+   "lon": -55.1084437,
+   "timestamp": "2018-03-25T12:47:10Z",
+   "version": 1,
+   "tags": {
+    "bus": "yes",
+    "public_transport": "stop_position"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5503044580,
+   "lat": -27.4847142,
+   "lon": -55.1086484,
+   "timestamp": "2018-03-25T12:47:10Z",
+   "version": 1,
+   "tags": {
+    "bus": "yes",
+    "public_transport": "stop_position"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5503044582,
+   "lat": -27.4841904,
+   "lon": -55.1073716,
+   "timestamp": "2018-03-25T12:47:10Z",
+   "version": 1,
+   "tags": {
+    "bus": "yes",
+    "public_transport": "stop_position"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5503044583,
+   "lat": -27.4808575,
+   "lon": -55.1086106,
+   "timestamp": "2018-03-25T12:47:10Z",
+   "version": 1,
+   "tags": {
+    "bus": "yes",
+    "public_transport": "stop_position"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5503044584,
+   "lat": -27.4814177,
+   "lon": -55.1102763,
+   "timestamp": "2018-03-25T12:47:10Z",
+   "version": 1,
+   "tags": {
+    "bus": "yes",
+    "public_transport": "stop_position"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5503044587,
+   "lat": -27.481824,
+   "lon": -55.1125121,
+   "timestamp": "2018-03-25T12:47:10Z",
+   "version": 1,
+   "tags": {
+    "bus": "yes",
+    "public_transport": "stop_position"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5503044614,
+   "lat": -27.483693,
+   "lon": -55.1172928,
+   "timestamp": "2018-10-19T06:27:14Z",
+   "version": 2,
+   "tags": {
+    "bus": "yes",
+    "public_transport": "stop_position"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5503045023,
+   "lat": -27.485538,
+   "lon": -55.1174336,
+   "timestamp": "2018-03-25T12:47:12Z",
+   "version": 1,
+   "tags": {
+    "bus": "yes",
+    "public_transport": "stop_position"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5503045025,
+   "lat": -27.4864978,
+   "lon": -55.1207307,
+   "timestamp": "2018-12-18T12:32:57Z",
+   "version": 2,
+   "tags": {
+    "bus": "yes",
+    "public_transport": "stop_position"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5503045027,
+   "lat": -27.4873476,
+   "lon": -55.122937,
+   "timestamp": "2018-03-25T12:47:13Z",
+   "version": 1,
+   "tags": {
+    "bus": "yes",
+    "public_transport": "stop_position"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5517374514,
+   "lat": -27.4923581,
+   "lon": -55.1268974,
+   "timestamp": "2018-03-30T22:09:30Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 5606061189,
+   "lat": -27.5031779,
+   "lon": -55.1297747,
+   "timestamp": "2018-05-09T02:59:15Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 5606061190,
+   "lat": -27.5033201,
+   "lon": -55.1297842,
+   "timestamp": "2018-05-09T02:59:15Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 7319322677,
+   "lat": -27.4859202,
+   "lon": -55.1192481,
+   "timestamp": "2020-03-22T13:39:24Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 7319357650,
+   "lat": -27.4863496,
+   "lon": -55.1203481,
+   "timestamp": "2020-03-22T13:40:16Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 7319357653,
+   "lat": -27.486384,
+   "lon": -55.1204369,
+   "timestamp": "2020-03-22T13:40:16Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 7545588381,
+   "lat": -27.4830355,
+   "lon": -55.1078933,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 7545644586,
+   "lat": -27.4796405,
+   "lon": -55.106788,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 7545644587,
+   "lat": -27.4795877,
+   "lon": -55.1067207,
+   "timestamp": "2020-05-21T16:44:45Z",
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 11369731124,
+   "lat": -27.48331,
+   "lon": -55.1163276,
+   "timestamp": "2023-11-22T23:27:51Z",
+   "version": 1
+  },
+  {
+   "type": "way",
+   "id": 38378356,
+   "timestamp": "2023-12-18T18:30:17Z",
+   "version": 25,
+   "nodes": [
+    453503528,
+    5503044584,
+    1122534097,
+    453687851,
+    453688786,
+    5502637218,
+    4079992160,
+    1936743450,
+    5503044580,
+    2639758480
+   ],
+   "tags": {
+    "cycleway:both": "no",
+    "highway": "residential",
+    "lanes": "2",
+    "lit": "yes",
+    "maxspeed": "40",
+    "name": "Alvar Núñez Cabeza de Vaca",
+    "oneway": "no",
+    "smoothness": "bad",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 38378460,
+   "timestamp": "2017-12-07T22:38:25Z",
+   "version": 13,
+   "nodes": [
+    461627064,
+    3627421331,
+    461627063
+   ],
+   "tags": {
+    "highway": "residential",
+    "lit": "yes",
+    "name": "9 de Julio",
+    "oneway": "yes",
+    "source": "GPS",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 38391043,
+   "timestamp": "2026-05-28T23:04:25Z",
+   "version": 7,
+   "nodes": [
+    453676091,
+    453676092
+   ],
+   "tags": {
+    "highway": "residential",
+    "lit": "yes",
+    "noname": "yes",
+    "oneway": "yes",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 38391177,
+   "timestamp": "2018-02-17T22:34:59Z",
+   "version": 15,
+   "nodes": [
+    455748993,
+    455743510
+   ],
+   "tags": {
+    "highway": "residential",
+    "lit": "no",
+    "name": "Juan Joerg",
+    "oneway": "no",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 38653699,
+   "timestamp": "2026-05-17T22:10:18Z",
+   "version": 26,
+   "nodes": [
+    455739314,
+    5503044587,
+    455743519
+   ],
+   "tags": {
+    "highway": "primary",
+    "lanes": "2",
+    "lit": "yes",
+    "maxspeed": "60",
+    "maxspeed:type": "sign",
+    "name": "Avenida Sarmiento",
+    "oneway": "yes",
+    "ref": "RP103",
+    "source:ref": "IDE Misiones",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 38978437,
+   "timestamp": "2023-12-18T18:30:17Z",
+   "version": 14,
+   "nodes": [
+    453689213,
+    7545588381,
+    453689215,
+    1122556075,
+    1936743431,
+    1956802944,
+    5503044582,
+    453689219
+   ],
+   "tags": {
+    "alt_name": "Código 675",
+    "cycleway:both": "no",
+    "highway": "residential",
+    "lit": "yes",
+    "name": "Arroyo Guaraipo",
+    "oneway": "no",
+    "smoothness": "bad",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 39038333,
+   "timestamp": "2019-10-18T13:48:22Z",
+   "version": 11,
+   "nodes": [
+    453503529,
+    464736493
+   ],
+   "tags": {
+    "highway": "primary",
+    "maxspeed": "60",
+    "name": "Avenida de Las Américas",
+    "oneway": "yes",
+    "ref": "RP103",
+    "source:ref": "IDE Misiones",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 88820436,
+   "timestamp": "2021-02-19T23:39:51Z",
+   "version": 7,
+   "nodes": [
+    568546699,
+    1030713566,
+    1245706224,
+    1030713631,
+    1030713850,
+    1030704035
+   ],
+   "tags": {
+    "highway": "residential",
+    "name": "Río Cuarto",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 88821075,
+   "timestamp": "2021-02-19T23:39:51Z",
+   "version": 9,
+   "nodes": [
+    1030713646,
+    1030713720,
+    3495303407,
+    3235660967,
+    3495303403,
+    568546699
+   ],
+   "tags": {
+    "highway": "residential",
+    "name": "Río Cuarto",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 88825238,
+   "timestamp": "2015-06-25T06:05:14Z",
+   "version": 12,
+   "nodes": [
+    568553333,
+    3495230950,
+    568553325,
+    1248364553
+   ],
+   "tags": {
+    "highway": "residential",
+    "name": "Lago Gutiérrez"
+   }
+  },
+  {
+   "type": "way",
+   "id": 109192647,
+   "timestamp": "2020-03-22T13:40:16Z",
+   "version": 5,
+   "nodes": [
+    453506028,
+    7319357650,
+    7319357653,
+    5503045025,
+    453506030
+   ],
+   "tags": {
+    "highway": "residential",
+    "lanes": "2",
+    "lit": "yes",
+    "maxspeed": "40",
+    "name": "9 de Julio",
+    "oneway": "yes",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 109192649,
+   "timestamp": "2026-05-28T23:02:56Z",
+   "version": 4,
+   "nodes": [
+    453506030,
+    453507392,
+    453505938
+   ],
+   "tags": {
+    "highway": "residential",
+    "lanes": "2",
+    "lit": "yes",
+    "maxspeed": "40",
+    "name": "9 de Julio",
+    "oneway": "yes",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 109195077,
+   "timestamp": "2020-03-22T13:39:24Z",
+   "version": 4,
+   "nodes": [
+    461627063,
+    7319322677,
+    453506028
+   ],
+   "tags": {
+    "highway": "residential",
+    "lanes": "2",
+    "lit": "yes",
+    "maxspeed": "40",
+    "name": "9 de Julio",
+    "oneway": "yes",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 131984877,
+   "timestamp": "2018-03-02T00:28:56Z",
+   "version": 3,
+   "nodes": [
+    1452188374,
+    1452188398
+   ],
+   "tags": {
+    "highway": "residential",
+    "name": "Codigo 813",
+    "oneway": "no",
+    "surface": "cobblestone:flattened"
+   }
+  },
+  {
+   "type": "way",
+   "id": 295759673,
+   "timestamp": "2018-10-19T06:11:05Z",
+   "version": 8,
+   "nodes": [
+    3495303223,
+    3495303222,
+    568549395,
+    568553350,
+    2084383493,
+    568553302,
+    1030784132
+   ],
+   "tags": {
+    "highway": "residential",
+    "name": "Pergamino"
+   }
+  },
+  {
+   "type": "way",
+   "id": 318913029,
+   "timestamp": "2026-08-29T04:44:46Z",
+   "version": 9,
+   "nodes": [
+    453870828,
+    5503044614,
+    453676091
+   ],
+   "tags": {
+    "highway": "primary",
+    "lanes": "2",
+    "lit": "yes",
+    "name": "Avenida Sarmiento",
+    "oneway": "yes",
+    "ref": "RP103",
+    "sidewalk": "both",
+    "source:ref": "IDE Misiones",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 318915633,
+   "timestamp": "2026-11-17T17:48:51Z",
+   "version": 11,
+   "nodes": [
+    453676094,
+    461627064
+   ],
+   "tags": {
+    "highway": "secondary",
+    "lanes": "2",
+    "lit": "yes",
+    "maxspeed": "60",
+    "name": "Avenida Libertad",
+    "oneway": "yes",
+    "ref": "RP5",
+    "sidewalk": "both",
+    "source:ref": "IDE Misiones",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 318915639,
+   "timestamp": "2026-05-28T23:04:24Z",
+   "version": 5,
+   "nodes": [
+    453676092,
+    453676093,
+    5503045023,
+    453676094
+   ],
+   "tags": {
+    "highway": "residential",
+    "lanes": "2",
+    "lit": "yes",
+    "maxspeed": "40",
+    "name": "Chubut",
+    "oneway": "yes",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 320471115,
+   "timestamp": "2018-03-18T00:30:57Z",
+   "version": 4,
+   "nodes": [
+    453503528,
+    453503529
+   ],
+   "tags": {
+    "highway": "residential",
+    "lit": "yes",
+    "name": "Alvar Núñez Cabeza de Vaca",
+    "oneway": "no",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 320471125,
+   "timestamp": "2026-05-17T22:10:05Z",
+   "version": 10,
+   "nodes": [
+    464736493,
+    455739314
+   ],
+   "tags": {
+    "highway": "primary",
+    "lanes": "2",
+    "lit": "yes",
+    "maxspeed": "60",
+    "name": "Avenida de Las Américas",
+    "oneway": "yes",
+    "ref": "RP103",
+    "source:ref": "IDE Misiones",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 323565481,
+   "timestamp": "2019-10-18T13:48:22Z",
+   "version": 11,
+   "nodes": [
+    1452188357,
+    5446828936,
+    1245546158,
+    483184911,
+    5446837526,
+    483169298,
+    568532765
+   ],
+   "tags": {
+    "highway": "primary",
+    "maxspeed": "60",
+    "name": "Avenida de Las Américas",
+    "oneway": "yes",
+    "ref": "RP103",
+    "source:ref": "IDE Misiones",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 323565487,
+   "timestamp": "2018-03-02T00:35:00Z",
+   "version": 4,
+   "nodes": [
+    1245546143,
+    1245546255,
+    1245546190
+   ],
+   "tags": {
+    "alt_name": "Isla Alejandro Primero",
+    "highway": "residential",
+    "name": "Isla Alejandro I",
+    "oneway": "no",
+    "surface": "cobblestone:flattened"
+   }
+  },
+  {
+   "type": "way",
+   "id": 323565489,
+   "timestamp": "2018-03-02T00:03:13Z",
+   "version": 4,
+   "nodes": [
+    483184903,
+    483184908
+   ],
+   "tags": {
+    "highway": "residential",
+    "lit": "yes",
+    "maxspeed": "40",
+    "name": "Isla Shetland del Sur",
+    "oneway": "no",
+    "source": "GPS",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 323565490,
+   "timestamp": "2018-02-17T22:36:52Z",
+   "version": 3,
+   "nodes": [
+    483184908,
+    1452188357
+   ],
+   "tags": {
+    "highway": "residential",
+    "lit": "yes",
+    "name": "Isla Shetland del Sur",
+    "oneway": "no",
+    "source": "GPS",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 323565495,
+   "timestamp": "2018-03-02T00:03:14Z",
+   "version": 4,
+   "nodes": [
+    483184903,
+    1245546152,
+    1245546242
+   ],
+   "tags": {
+    "highway": "residential",
+    "maxspeed": "40",
+    "name": "Isla Soledad",
+    "oneway": "no",
+    "source": "GPS",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 323565496,
+   "timestamp": "2018-04-22T01:32:07Z",
+   "version": 5,
+   "nodes": [
+    455743510,
+    5503044583,
+    1122534047,
+    483101608,
+    1935980364,
+    1122534111,
+    455747727,
+    453689213
+   ],
+   "tags": {
+    "alt_name": "Código 681",
+    "highway": "residential",
+    "lit": "yes",
+    "name": "Juan Joerg",
+    "oneway": "no",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 343593637,
+   "timestamp": "2018-03-25T12:47:19Z",
+   "version": 4,
+   "nodes": [
+    453505938,
+    5503045027,
+    461644010,
+    464710849
+   ],
+   "tags": {
+    "highway": "residential",
+    "lanes": "2",
+    "lit": "yes",
+    "maxspeed": "40",
+    "name": "9 de Julio",
+    "oneway": "yes",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 344645293,
+   "timestamp": "2018-03-02T00:35:01Z",
+   "version": 3,
+   "nodes": [
+    1245546317,
+    3495436413,
+    1245546174,
+    1245546284,
+    1245546251,
+    1245546143
+   ],
+   "tags": {
+    "alt_name": "Isla Alejandro Primero",
+    "highway": "residential",
+    "name": "Isla Alejandro I",
+    "oneway": "no",
+    "surface": "cobblestone:flattened"
+   }
+  },
+  {
+   "type": "way",
+   "id": 344645297,
+   "timestamp": "2018-03-02T00:03:14Z",
+   "version": 3,
+   "nodes": [
+    1245546190,
+    1245546242
+   ],
+   "tags": {
+    "highway": "residential",
+    "maxspeed": "40",
+    "name": "Isla Werkner",
+    "oneway": "no",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 344645301,
+   "timestamp": "2022-10-29T23:50:45Z",
+   "version": 8,
+   "nodes": [
+    2639758480,
+    5503044579,
+    453689399
+   ],
+   "tags": {
+    "cycleway:both": "no",
+    "highway": "residential",
+    "lanes": "2",
+    "maxspeed": "40",
+    "name": "Lambruschini",
+    "source:maxspeed": "sign",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 356151798,
+   "timestamp": "2026-05-17T22:11:14Z",
+   "version": 8,
+   "nodes": [
+    455745672,
+    453688407,
+    455747718,
+    11369731124
+   ],
+   "tags": {
+    "highway": "primary",
+    "lanes": "2",
+    "lit": "yes",
+    "name": "Avenida Sarmiento",
+    "oneway": "yes",
+    "ref": "RP103",
+    "sidewalk": "both",
+    "source:ref": "IDE Misiones",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 356168227,
+   "timestamp": "2015-06-25T05:45:02Z",
+   "version": 1,
+   "nodes": [
+    464710848,
+    464665677
+   ],
+   "tags": {
+    "highway": "secondary",
+    "maxspeed": "60",
+    "name": "Avenida Tucumán",
+    "oneway": "no",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 356168228,
+   "timestamp": "2023-06-05T11:30:35Z",
+   "version": 2,
+   "nodes": [
+    464710849,
+    1030704192
+   ],
+   "tags": {
+    "highway": "secondary",
+    "maxspeed": "60",
+    "name": "Avenida Tucumán",
+    "oneway": "no",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 356168230,
+   "timestamp": "2018-10-28T18:45:54Z",
+   "version": 2,
+   "nodes": [
+    1030704063,
+    1030704028,
+    1030704124,
+    464665677
+   ],
+   "tags": {
+    "alt_name": "Luis Piedrabuena",
+    "alt_name_1": "Piedrabuena",
+    "highway": "residential",
+    "name": "Comandante Luis Piedrabuena",
+    "oneway": "no"
+   }
+  },
+  {
+   "type": "way",
+   "id": 356168232,
+   "timestamp": "2021-09-21T13:57:40Z",
+   "version": 4,
+   "nodes": [
+    568546623,
+    1030704185,
+    1030704138,
+    5517374514,
+    1030704031
+   ],
+   "tags": {
+    "highway": "residential",
+    "name": "Concordia",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 356168233,
+   "timestamp": "2015-06-25T05:45:03Z",
+   "version": 1,
+   "nodes": [
+    1030704035,
+    1030704125,
+    568546634,
+    568546623
+   ],
+   "tags": {
+    "highway": "residential",
+    "name": "Estanislao del Campo"
+   }
+  },
+  {
+   "type": "way",
+   "id": 356168235,
+   "timestamp": "2018-03-02T00:35:01Z",
+   "version": 3,
+   "nodes": [
+    1452188398,
+    1452188401,
+    1452188404,
+    1245546317
+   ],
+   "tags": {
+    "alt_name": "Isla Alejandro Primero",
+    "highway": "residential",
+    "name": "Isla Alejandro I",
+    "oneway": "no",
+    "surface": "cobblestone:flattened"
+   }
+  },
+  {
+   "type": "way",
+   "id": 356178498,
+   "timestamp": "2026-05-17T22:09:43Z",
+   "version": 10,
+   "nodes": [
+    568532765,
+    7545644587,
+    7545644586,
+    3232462116,
+    3495349929,
+    1935964403,
+    3232462121
+   ],
+   "tags": {
+    "highway": "primary",
+    "lit": "yes",
+    "maxspeed": "60",
+    "name": "Avenida de Las Américas",
+    "oneway": "yes",
+    "ref": "RP103",
+    "source:ref": "IDE Misiones",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 356178503,
+   "timestamp": "2018-05-09T02:59:19Z",
+   "version": 2,
+   "nodes": [
+    1248364553,
+    1030783982,
+    5606061190,
+    5606061189,
+    3495303223
+   ],
+   "tags": {
+    "highway": "residential",
+    "name": "Lago Gutiérrez"
+   }
+  },
+  {
+   "type": "way",
+   "id": 502757134,
+   "timestamp": "2026-05-17T22:10:51Z",
+   "version": 4,
+   "nodes": [
+    455743519,
+    455745672
+   ],
+   "tags": {
+    "highway": "primary",
+    "lanes": "2",
+    "lit": "yes",
+    "maxspeed": "60",
+    "maxspeed:type": "sign",
+    "name": "Avenida Sarmiento",
+    "oneway": "yes",
+    "ref": "RP103",
+    "source:ref": "IDE Misiones",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 572780266,
+   "timestamp": "2022-10-29T23:43:58Z",
+   "version": 2,
+   "nodes": [
+    453689399,
+    453689219
+   ],
+   "tags": {
+    "cycleway:both": "no",
+    "highway": "residential",
+    "lanes": "2",
+    "maxspeed": "40",
+    "name": "Lambruschini",
+    "source:maxspeed": "sign",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 635883203,
+   "timestamp": "2021-02-19T23:39:51Z",
+   "version": 2,
+   "nodes": [
+    1030713793,
+    1030713646
+   ],
+   "tags": {
+    "highway": "residential",
+    "name": "Río Cuarto",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 635883206,
+   "timestamp": "2018-10-19T06:11:04Z",
+   "version": 1,
+   "nodes": [
+    1030784132,
+    5023240734,
+    3495303224,
+    1030713793
+   ],
+   "tags": {
+    "highway": "residential",
+    "name": "Pergamino"
+   }
+  },
+  {
+   "type": "way",
+   "id": 638806251,
+   "timestamp": "2018-10-28T18:45:53Z",
+   "version": 1,
+   "nodes": [
+    1030704074,
+    1030704063
+   ],
+   "tags": {
+    "alt_name": "Luis Piedrabuena",
+    "alt_name_1": "Piedrabuena",
+    "highway": "residential",
+    "name": "Comandante Luis Piedrabuena",
+    "oneway": "no"
+   }
+  },
+  {
+   "type": "way",
+   "id": 758626462,
+   "timestamp": "2026-05-17T22:09:44Z",
+   "version": 3,
+   "nodes": [
+    483169276,
+    455748993
+   ],
+   "tags": {
+    "highway": "primary",
+    "lanes": "2",
+    "lit": "yes",
+    "maxspeed": "60",
+    "name": "Avenida de Las Américas",
+    "oneway": "yes",
+    "ref": "RP103",
+    "source:ref": "IDE Misiones",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 758626463,
+   "timestamp": "2022-10-20T23:09:10Z",
+   "version": 2,
+   "nodes": [
+    3232462121,
+    483169276
+   ],
+   "tags": {
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "60",
+    "name": "Avenida de Las Américas",
+    "oneway": "yes",
+    "ref": "RP103",
+    "source:ref": "IDE Misiones",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 985529231,
+   "timestamp": "2021-09-21T13:57:40Z",
+   "version": 1,
+   "nodes": [
+    1030704074,
+    1030704031
+   ],
+   "tags": {
+    "highway": "residential",
+    "name": "Concordia",
+    "oneway": "yes",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 1179705513,
+   "timestamp": "2023-06-05T11:30:35Z",
+   "version": 1,
+   "nodes": [
+    1030704192,
+    464710848
+   ],
+   "tags": {
+    "highway": "secondary",
+    "maxspeed": "60",
+    "name": "Avenida Tucumán",
+    "oneway": "no",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "way",
+   "id": 1226039913,
+   "timestamp": "2026-03-12T22:44:49Z",
+   "version": 2,
+   "nodes": [
+    11369731124,
+    453870828
+   ],
+   "tags": {
+    "highway": "primary",
+    "lanes": "2",
+    "name": "Avenida Sarmiento",
+    "oneway": "yes",
+    "ref": "RP103",
+    "sidewalk": "both",
+    "source:ref": "IDE Misiones",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 5317321,
+   "timestamp": "2023-11-22T23:27:51Z",
+   "version": 11,
+   "members": [
+    {
+     "type": "way",
+     "ref": 131984877,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 356168235,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 344645293,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 323565487,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 344645297,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 323565495,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 323565489,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 323565490,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 323565481,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 356178498,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 758626463,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 758626462,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 38391177,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 323565496,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 38978437,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 572780266,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 344645301,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 38378356,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 320471115,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 39038333,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 320471125,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 38653699,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 502757134,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 356151798,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 1226039913,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 318913029,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 38391043,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 318915639,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 318915633,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 38378460,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 109195077,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 109192647,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 109192649,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 343593637,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 356168228,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 1179705513,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 356168227,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 356168230,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 638806251,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 985529231,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 356168232,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 356168233,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 88820436,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 635883203,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 88821075,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 88820436,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 635883206,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 295759673,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 356178503,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 88825238,
+     "role": ""
+    }
+   ],
+   "tags": {
+    "from": "Villa Barreyro",
+    "name": "Línea 9A: Villa Barreyro → Villa Cristian",
+    "network": "Oberá",
+    "operator": "Capital del Monte",
+    "public_transport:version": "2",
+    "ref": "9A",
+    "route": "bus",
+    "to": "Villa Cristian",
+    "type": "route"
+   }
+  }
+ ]
+}

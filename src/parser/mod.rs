@@ -1,22 +1,40 @@
+// what only the pbf reader uses is left unused in wasm, which has no pbf reader
+#![cfg_attr(target_arch = "wasm32", allow(unused_imports, unused_macros))]
 extern crate crossbeam;
+#[cfg(not(target_arch = "wasm32"))]
 extern crate osm_pbf_iter;
 use std::io::{self, Write};
+pub mod checker;
+mod converter;
+pub mod options;
+mod osm;
 pub mod parse_status;
 pub mod relation;
+pub mod report;
 
 use std::collections::HashMap;
 use std::fmt;
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::Read;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::sync_channel;
-use std::sync::{Arc, RwLock};
-use std::thread;
+use std::sync::Arc;
 
-use osm_pbf_iter::{Blob, BlobReader, Primitive, PrimitiveBlock, RelationMemberType};
+#[cfg(not(target_arch = "wasm32"))]
+use osm_pbf_iter::{
+    delta::DeltaEncodedIter, Blob, BlobReader, Node as PbfNode, Primitive, PrimitiveBlock,
+    Relation as PbfRelation, RelationMemberType, Way as PbfWay,
+};
+#[cfg(not(target_arch = "wasm32"))]
+use protobuf_iter::{MessageIter, PackedIter, PackedVarint, ParseValue};
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use relation::{Area, Node, PublicTransport, Relation, Tags, Way};
+#[cfg(not(target_arch = "wasm32"))]
+use std::{io::BufReader, sync::RwLock, thread};
+
+use options::Options;
+use relation::{Area, Member, Node, PublicTransport, Relation, RouteMaster, Tags, Way};
+use report::OsmType;
 
 /// Progress logging to stderr, silenced unless the `OSMSM_VERBOSE` env var is set.
 macro_rules! progress {
@@ -53,12 +71,28 @@ struct RelationData {
     ways: Vec<(u64, String)>,
     /// (node id, member role) in member order
     stops: Vec<(u64, String)>,
+    /// every member, in member order
+    members: Vec<Member>,
 }
 
 // u64-keyed sets/maps use rustc-hash's fast (non-cryptographic) FxHasher instead
 // of the default SipHash: these are the hot lookups over millions of osm ids.
+/// field numbers of a pbf `PrimitiveGroup`
+#[cfg(not(target_arch = "wasm32"))]
+const NODES: u32 = 1;
+#[cfg(not(target_arch = "wasm32"))]
+const DENSE_NODES: u32 = 2;
+#[cfg(not(target_arch = "wasm32"))]
+const WAYS: u32 = 3;
+#[cfg(not(target_arch = "wasm32"))]
+const RELATIONS: u32 = 4;
+
+#[cfg(not(target_arch = "wasm32"))]
 type WayIdsSet = FxHashSet<u64>;
+#[cfg(not(target_arch = "wasm32"))]
 type NodeIdsSet = FxHashSet<u64>;
+/// the route_master relations by the id of each of their relation members
+type RouteMasters = FxHashMap<u64, Vec<RouteMaster>>;
 
 /// One accepted value of a filter condition (the part after `=`, split by `,`)
 struct ConditionValue {
@@ -78,13 +112,17 @@ struct Condition {
     values: Option<Vec<ConditionValue>>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct MessageRelations {
     relations: Vec<RelationData>,
     stop_ids: NodeIdsSet,
     way_ids: WayIdsSet,
+    /// the `type=route_master` relations each relation is a member of
+    route_masters: RouteMasters,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct MessageWays {
     ways: Vec<WayData>,
@@ -92,6 +130,7 @@ struct MessageWays {
     node_ids: NodeIdsSet,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct MessageNodes {
     nodes: FxHashMap<u64, NodeData>,
@@ -125,6 +164,9 @@ pub struct Parser {
     relations_ways: FxHashMap<u64, WayData>,
     ways: Vec<WayData>,
     nodes: FxHashMap<u64, NodeData>,
+    /// the `type=route_master` relations each relation is a member of
+    route_masters: RouteMasters,
+    options: Options,
     cpus: usize,
 }
 
@@ -204,6 +246,7 @@ impl Parser {
         true
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     /// collect the optional osm metadata (version/timestamp/changeset/uid/user/visible)
     /// of a relation or way into a string map, skipping absent fields
     fn info_map(info: Option<&osm_pbf_iter::info::Info>) -> HashMap<String, String> {
@@ -232,6 +275,75 @@ impl Parser {
         map
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    /// Calls `each` with the nodes, the ways or the relations of a block, as `wanted`
+    /// (one of its field numbers in a pbf `PrimitiveGroup`: `NODES`, `WAYS`, `RELATIONS`).
+    /// Unlike `PrimitiveBlock::primitives` it does not decode the primitives of the other
+    /// types, which is most of the time of a pass over the file.
+    fn for_each_primitive<'a>(
+        block: &'a PrimitiveBlock<'a>,
+        data: &'a [u8],
+        wanted: u32,
+        mut each: impl FnMut(Primitive<'a>),
+    ) {
+        for group in MessageIter::new(data).tag::<ParseValue<'a>>(2) {
+            for message in MessageIter::from(group) {
+                match (wanted, message.tag) {
+                    (NODES, NODES) => each(Primitive::Node(PbfNode::parse(block, *message.value))),
+                    (NODES, DENSE_NODES) => {
+                        Self::for_each_dense_node(block, *message.value, |node| {
+                            each(Primitive::Node(node))
+                        })
+                    }
+                    (WAYS, WAYS) => each(Primitive::Way(PbfWay::parse(block, *message.value))),
+                    (RELATIONS, RELATIONS) => each(Primitive::Relation(PbfRelation::parse(
+                        block,
+                        *message.value,
+                    ))),
+                    _ => (),
+                }
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    /// Calls `each` with the nodes of a pbf `DenseNodes`, without their metadata: nothing
+    /// reads it, and `DenseNodesParser` spends as long decoding it as the nodes themselves
+    fn for_each_dense_node<'a>(
+        block: &'a PrimitiveBlock<'a>,
+        data: &'a [u8],
+        mut each: impl FnMut(PbfNode<'a>),
+    ) {
+        let field = |number: u32| {
+            let mut fields = MessageIter::new(data).tag::<ParseValue<'a>>(number);
+            fields.next().unwrap_or(ParseValue::LengthDelimited(&[]))
+        };
+        let ids = DeltaEncodedIter::<PackedVarint, i64>::new(field(1));
+        let lats = DeltaEncodedIter::<PackedVarint, i64>::new(field(8));
+        let lons = DeltaEncodedIter::<PackedVarint, i64>::new(field(9));
+        // the indexes in the stringtable of the key and value of each tag, with a 0 after
+        // the ones of each node; empty when no node has tags
+        let mut keys_vals = PackedIter::<PackedVarint, u32>::from(field(10));
+        for ((id, lat), lon) in ids.zip(lats).zip(lons) {
+            let mut tags = Vec::new();
+            while let Some(key) = keys_vals.next().filter(|key| *key != 0) {
+                let value = keys_vals.next().unwrap_or(0);
+                tags.push((
+                    block.stringtable[key as usize],
+                    block.stringtable[value as usize],
+                ));
+            }
+            each(PbfNode {
+                id: id as u64,
+                lat: block.convert_lat(lat),
+                lon: block.convert_lon(lon),
+                info: None,
+                tags,
+            });
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     /// Streams `pbf_filename`, dispatching its blobs round-robin across `cpus` worker
     /// threads. Each worker folds the blobs it receives into a per-worker `S` (starting
     /// from `S::default()`) by calling `process` once per blob with the decompressed
@@ -286,14 +398,18 @@ impl Parser {
         Ok(results)
     }
 
-    /// creates internal cache by parsing public transport v2 from pbf file in the `pbf_filename` path, in parallel with `cpus` threads
-    pub fn new_ptv2(pbf_filename: &str, cpus: usize) -> io::Result<Self> {
-        Self::new(
-            pbf_filename,
-            cpus,
-            "name&!route_master&route=bus,tram,train,subway,light_rail,monorail,trolleybus"
-                .to_string(),
-        )
+    /// the filters of the public transport v2 routes of `options.modes`
+    fn ptv2_filters(options: &Options) -> String {
+        format!("name&!route_master&route={}", options.modes.join(","))
+    }
+
+    /// creates internal cache by parsing public transport v2 from pbf file in the `pbf_filename` path, in parallel with `cpus` threads.
+    /// `options.modes` are the `route=*` values loaded; the rest of `options` is what
+    /// `get_public_transports` checks and converts
+    pub fn new_ptv2(pbf_filename: &str, cpus: usize, options: &Options) -> io::Result<Self> {
+        let mut parser = Self::new(pbf_filename, cpus, Self::ptv2_filters(options))?;
+        parser.options = options.clone();
+        Ok(parser)
     }
 
     /// creates internal cache by parsing administrative areas from pbf file in the `pbf_filename` path, in parallel with `cpus` threads
@@ -313,11 +429,33 @@ impl Parser {
     ///     the relation must have the tag "tag_key" with value "tag_value"
     /// "tag_key=tag_value,tag_value2&tag_key2=tag_value3"
     ///     the relation must have the tag "tag_key" with value "tag_value" or "tag_value2" and the tag "tag_key2" with value "tag_value3"
+    ///
+    /// the file can also be OSM JSON or OSM XML, see `new_from_str`
     pub fn new(pbf_filename: &str, cpus: usize, filters: String) -> io::Result<Self> {
+        let mut start = [0; 64];
+        let read = ReadFull(File::open(pbf_filename)?).read(&mut start)?;
+        if osm::is_text(&start[..read]) {
+            let data = std::fs::read_to_string(pbf_filename)?;
+            return Self::new_from_str(&data, cpus, filters);
+        }
+        Self::new_from_pbf(pbf_filename, cpus, filters)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn new_from_pbf(_pbf_filename: &str, _cpus: usize, _filters: String) -> io::Result<Self> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "pbf files are not supported in wasm",
+        ))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn new_from_pbf(pbf_filename: &str, cpus: usize, filters: String) -> io::Result<Self> {
         let mut relations = Vec::new() as Vec<RelationData>;
         let mut ways = Vec::new() as Vec<WayData>;
         let mut relations_ways = FxHashMap::default() as FxHashMap<u64, WayData>;
         let mut nodes = FxHashMap::default() as FxHashMap<u64, NodeData>;
+        let mut route_masters = RouteMasters::default();
         let way_ids = Arc::new(RwLock::new(FxHashSet::default() as WayIdsSet));
         let node_ids = Arc::new(RwLock::new(FxHashSet::default() as NodeIdsSet));
         let filters_arc = Arc::new(Self::parse_filters(&filters));
@@ -333,8 +471,26 @@ impl Parser {
                 cpus,
                 move |state: &mut MessageRelations, data: &[u8]| {
                     let primitive_block = PrimitiveBlock::parse(data);
-                    for primitive in primitive_block.primitives() {
+                    Self::for_each_primitive(&primitive_block, data, RELATIONS, |primitive| {
                         if let Primitive::Relation(relation) = primitive {
+                            if relation.tags().any(|t| t == ("type", "route_master")) {
+                                let master = RouteMaster {
+                                    id: relation.id,
+                                    tags: Arc::new(
+                                        relation
+                                            .tags()
+                                            .map(|t| (t.0.to_string(), t.1.to_string()))
+                                            .collect(),
+                                    ),
+                                };
+                                let routes = relation
+                                    .members()
+                                    .filter(|m| m.2 == RelationMemberType::Relation);
+                                for route in routes {
+                                    let masters = state.route_masters.entry(route.1).or_default();
+                                    masters.push(master.clone());
+                                }
+                            }
                             if Self::matches_conditions(|| relation.tags(), filters_local.as_ref())
                             {
                                 let info = Self::info_map(relation.info.as_ref());
@@ -350,8 +506,18 @@ impl Parser {
                                     info: Arc::new(info),
                                     ways: Vec::new(),
                                     stops: Vec::new(),
+                                    members: Vec::new(),
                                 };
                                 for (role, id, member_type) in relation.members() {
+                                    rd.members.push(Member {
+                                        osm_type: match member_type {
+                                            RelationMemberType::Node => OsmType::Node,
+                                            RelationMemberType::Way => OsmType::Way,
+                                            RelationMemberType::Relation => OsmType::Relation,
+                                        },
+                                        id,
+                                        role: role.to_string(),
+                                    });
                                     if member_type == RelationMemberType::Way {
                                         rd.ways.push((id, role.to_string()));
                                         state.way_ids.insert(id);
@@ -368,7 +534,7 @@ impl Parser {
                                 }
                             }
                         }
-                    }
+                    });
                 },
             )?;
 
@@ -377,6 +543,9 @@ impl Parser {
             let mut way_ids_write = way_ids.write().unwrap();
             for worker_data in worker_results {
                 relations.extend(worker_data.relations);
+                for (route, masters) in worker_data.route_masters {
+                    route_masters.entry(route).or_default().extend(masters);
+                }
                 node_ids_write.extend(worker_data.stop_ids);
                 way_ids_write.extend(worker_data.way_ids);
             }
@@ -399,7 +568,7 @@ impl Parser {
                 move |state: &mut MessageWays, data: &[u8]| {
                     let way_ids_read = way_ids_reader.read().unwrap();
                     let primitive_block = PrimitiveBlock::parse(data);
-                    for primitive in primitive_block.primitives() {
+                    Self::for_each_primitive(&primitive_block, data, WAYS, |primitive| {
                         if let Primitive::Way(way) = primitive {
                             // relations_ways, collect ways that are part of relations previously found
                             if way_ids_read.contains(&way.id) {
@@ -443,7 +612,7 @@ impl Parser {
                                 }
                             }
                         }
-                    }
+                    });
                 },
             )?;
 
@@ -475,7 +644,7 @@ impl Parser {
                 move |state: &mut MessageNodes, data: &[u8]| {
                     let node_ids_read = node_ids_reader.read().unwrap();
                     let primitive_block = PrimitiveBlock::parse(data);
-                    for primitive in primitive_block.primitives() {
+                    Self::for_each_primitive(&primitive_block, data, NODES, |primitive| {
                         if let Primitive::Node(node) = primitive {
                             if node_ids_read.contains(&node.id) {
                                 state.nodes.insert(
@@ -494,7 +663,7 @@ impl Parser {
                                 );
                             }
                         }
-                    }
+                    });
                 },
             )?;
 
@@ -510,26 +679,42 @@ impl Parser {
             relations_ways,
             ways,
             nodes,
+            route_masters,
+            options: Options::default(),
             cpus,
         })
     }
 
-    /// Builds a vector in parallel with all the public transport ways normalized and "fixed".
+    /// Builds a vector in parallel with all the public transports: each one checked
+    /// against PTv2 and converted to a linestring ("fixed" with workarounds), as the
+    /// options given to `new_ptv2` say.
     /// It works in parallel using the same amount of threads that were configured on new()
-    pub fn get_public_transports(&self, gap: f64) -> Vec<PublicTransport> {
+    pub fn get_public_transports(&self) -> Vec<PublicTransport> {
+        let options = self.options.clone();
         self.par_map(&move |r| {
-            // println!("{:?}",r.id);
-            let (f, s) = r.flatten_ways(gap, false);
+            let checker = options
+                .check
+                .as_ref()
+                .map(|check| checker::check(&r, check));
+            let converted = options
+                .convert
+                .as_ref()
+                .map(|convert| r.convert(&convert.workarounds));
+            let (line, converter) = match converted {
+                Some((line, report)) => (line, Some(report)),
+                None => (Vec::new(), None),
+            };
             PublicTransport {
                 id: r.id,
                 tags: r.tags.clone(),
                 info: r.info.clone(),
                 stops: r.stops,
-                geometry: f
+                geometry: line
                     .iter()
                     .map(|v| v.iter().map(|n| (n.lon, n.lat)).collect())
                     .collect(),
-                parse_status: s,
+                checker,
+                converter,
             }
         })
     }
@@ -556,6 +741,10 @@ impl Parser {
         R: Send,
     {
         let cpus = self.cpus;
+        // no threads for one cpu: wasm has none to spawn
+        if cpus <= 1 {
+            return (0..length).map(process).collect();
+        }
         let mut workers = Vec::with_capacity(cpus);
         let index = Arc::new(AtomicUsize::new(0));
         crossbeam::scope(|s| {
@@ -688,6 +877,16 @@ impl Parser {
                 })
                 .collect(),
             stops: self.build_member_nodes(&relation_data.stops),
+            members: relation_data.members.clone(),
+            in_route_master: self.route_masters.contains_key(&relation_data.id),
+            route_masters: self.route_masters.get(&relation_data.id).map_or_else(
+                Vec::new,
+                |masters| {
+                    let mut masters = masters.clone();
+                    masters.sort_by_key(|m| m.id);
+                    masters
+                },
+            ),
         }
     }
 

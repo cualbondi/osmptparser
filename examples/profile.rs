@@ -9,7 +9,7 @@
 //!
 //! Writes `flamegraph.svg` and prints the hottest self-time functions.
 
-use osmptparser::Parser;
+use osmptparser::{JoinGaps, Options, Parser};
 use std::collections::HashMap;
 use std::fs::File;
 
@@ -28,8 +28,12 @@ fn main() {
         .build()
         .unwrap();
 
-    let parser = Parser::new_ptv2(PBF, cpus).unwrap();
-    let pts = parser.get_public_transports(GAP);
+    let mut options = Options::default();
+    if let Some(convert) = &mut options.convert {
+        convert.workarounds.join_gaps = Some(JoinGaps { max_gap_m: GAP });
+    }
+    let parser = Parser::new_ptv2(PBF, cpus, &options).unwrap();
+    let pts = parser.get_public_transports();
     println!("parsed {} public transports (cpus={})", pts.len(), cpus);
 
     let report = guard.report().build().unwrap();

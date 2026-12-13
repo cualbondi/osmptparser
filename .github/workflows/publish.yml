@@ -1,0 +1,32 @@
+name: Publish to npm
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  npm:
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write  # npm trusted publishing: no token
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+    - name: Check that the tag is the version in Cargo.toml
+      run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+    - name: Install wasm-pack
+      uses: taiki-e/install-action@4076c08d76dba979c11a7285295b0716c1d67908  # v2.87.15
+      with:
+        tool: wasm-pack
+    - name: Build
+      run: rustup target add wasm32-unknown-unknown && wasm-pack build --release --target web
+    # trusted publishing needs npm 11.5.1 or later
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+      with:
+        node-version: 24
+    - name: Publish
+      run: npm publish --access public
+      working-directory: pkg

@@ -7,3 +7,4 @@
 .env
 /cobertura.xml
 /flamegraph.svg
+/pkg

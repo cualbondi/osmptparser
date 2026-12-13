@@ -1,0 +1,813 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="osmium/1.14.0">
+  <bounds minlat="-55.682956" minlon="-73.614525" maxlat="-21.725753" maxlon="-53.63534"/>
+  <node id="453503528" version="10" timestamp="2018-03-09T00:52:45Z" lat="-27.4812843" lon="-55.1103422"/>
+  <node id="453503529" version="12" timestamp="2020-05-21T16:44:45Z" lat="-27.4810396" lon="-55.1105235"/>
+  <node id="453505938" version="13" timestamp="2015-08-30T03:15:02Z" lat="-27.4869929" lon="-55.1220155"/>
+  <node id="453506028" version="12" timestamp="2016-05-23T05:02:20Z" lat="-27.4861311" lon="-55.1197841"/>
+  <node id="453506030" version="12" timestamp="2018-12-18T12:32:57Z" lat="-27.4865568" lon="-55.1209089">
+    <tag k="highway" v="traffic_signals"/>
+  </node>
+  <node id="453507392" version="7" timestamp="2015-08-30T03:15:02Z" lat="-27.4867744" lon="-55.1214481"/>
+  <node id="453676091" version="13" timestamp="2020-05-21T16:44:45Z" lat="-27.4840271" lon="-55.1181853"/>
+  <node id="453676092" version="10" timestamp="2018-10-19T06:27:14Z" lat="-27.4842819" lon="-55.118053"/>
+  <node id="453676093" version="11" timestamp="2015-08-29T22:43:12Z" lat="-27.4852431" lon="-55.1175773"/>
+  <node id="453676094" version="18" timestamp="2018-10-19T06:27:14Z" lat="-27.4859784" lon="-55.1172273"/>
+  <node id="453687851" version="11" timestamp="2018-03-28T03:47:14Z" lat="-27.4822538" lon="-55.1098634"/>
+  <node id="453688407" version="15" timestamp="2018-10-19T06:27:14Z" lat="-27.4827274" lon="-55.1148595"/>
+  <node id="453688786" version="13" timestamp="2018-03-28T03:47:13Z" lat="-27.4832388" lon="-55.109377"/>
+  <node id="453689213" version="6" timestamp="2020-05-21T16:44:45Z" lat="-27.4826845" lon="-55.1077273"/>
+  <node id="453689215" version="5" timestamp="2014-12-13T05:35:39Z" lat="-27.4831071" lon="-55.1078929"/>
+  <node id="453689219" version="8" timestamp="2015-08-29T05:03:38Z" lat="-27.4843318" lon="-55.1073057"/>
+  <node id="453689399" version="10" timestamp="2015-08-29T05:38:48Z" lat="-27.4846888" lon="-55.1082053"/>
+  <node id="453870828" version="11" timestamp="2018-10-19T06:27:14Z" lat="-27.4836149" lon="-55.1170959"/>
+  <node id="455739314" version="10" timestamp="2018-03-09T00:52:45Z" lat="-27.4814661" lon="-55.1115998"/>
+  <node id="455743510" version="4" timestamp="2018-03-09T00:52:45Z" lat="-27.4806453" lon="-55.1087132"/>
+  <node id="455743519" version="10" timestamp="2018-03-09T00:52:45Z" lat="-27.4819113" lon="-55.1127346">
+    <tag k="highway" v="traffic_signals"/>
+    <tag k="traffic_signals" v="signal"/>
+  </node>
+  <node id="455745672" version="11" timestamp="2018-10-19T06:27:14Z" lat="-27.4823073" lon="-55.1138011"/>
+  <node id="455747718" version="11" timestamp="2018-10-19T06:27:14Z" lat="-27.4831721" lon="-55.1159802"/>
+  <node id="455747727" version="5" timestamp="2011-04-18T22:38:02Z" lat="-27.4825333" lon="-55.1077974"/>
+  <node id="455748993" version="8" timestamp="2020-05-21T16:44:45Z" lat="-27.480384" lon="-55.1088555"/>
+  <node id="461627063" version="14" timestamp="2016-05-23T05:02:20Z" lat="-27.4857235" lon="-55.1187484">
+    <tag k="highway" v="traffic_signals"/>
+  </node>
+  <node id="461627064" version="10" timestamp="2016-05-23T05:02:20Z" lat="-27.4855689" lon="-55.1183555">
+    <tag k="highway" v="traffic_signals"/>
+  </node>
+  <node id="461644010" version="14" timestamp="2015-08-30T03:15:03Z" lat="-27.4874216" lon="-55.1231291"/>
+  <node id="464665677" version="17" timestamp="2019-02-14T11:35:10Z" lat="-27.4898113" lon="-55.1231988">
+    <tag k="highway" v="traffic_signals"/>
+  </node>
+  <node id="464710848" version="13" timestamp="2015-08-30T03:15:03Z" lat="-27.4888068" lon="-55.1236937"/>
+  <node id="464710849" version="11" timestamp="2015-08-30T03:15:03Z" lat="-27.4878241" lon="-55.1241745"/>
+  <node id="464736493" version="8" timestamp="2018-03-09T00:52:45Z" lat="-27.481098" lon="-55.1106614"/>
+  <node id="483101608" version="3" timestamp="2011-04-18T21:58:59Z" lat="-27.4822807" lon="-55.1079218"/>
+  <node id="483169276" version="8" timestamp="2018-03-07T00:52:43Z" lat="-27.4802794" lon="-55.1085518"/>
+  <node id="483169298" version="6" timestamp="2020-05-21T16:44:45Z" lat="-27.4794259" lon="-55.1063607"/>
+  <node id="483184903" version="7" timestamp="2018-03-11T06:13:39Z" lat="-27.4789092" lon="-55.1013683"/>
+  <node id="483184908" version="6" timestamp="2020-05-21T16:44:45Z" lat="-27.4779517" lon="-55.1018076"/>
+  <node id="483184911" version="5" timestamp="2020-05-21T16:44:45Z" lat="-27.478533" lon="-55.1040871"/>
+  <node id="568532765" version="9" timestamp="2021-11-05T17:42:47Z" lat="-27.4795348" lon="-55.1066207"/>
+  <node id="568546623" version="10" timestamp="2019-02-13T12:46:02Z" lat="-27.4944605" lon="-55.1258501"/>
+  <node id="568546634" version="6" timestamp="2014-12-15T05:25:31Z" lat="-27.4947883" lon="-55.1267411"/>
+  <node id="568546699" version="4" timestamp="2014-12-15T05:25:31Z" lat="-27.498616" lon="-55.1269215"/>
+  <node id="568549395" version="4" timestamp="2014-12-15T05:04:46Z" lat="-27.5029196" lon="-55.1293278"/>
+  <node id="568553302" version="6" timestamp="2014-12-15T05:04:46Z" lat="-27.5024373" lon="-55.1277465"/>
+  <node id="568553325" version="5" timestamp="2014-12-15T05:04:46Z" lat="-27.5061719" lon="-55.1287129"/>
+  <node id="568553333" version="5" timestamp="2015-05-03T15:33:24Z" lat="-27.5068757" lon="-55.1284335"/>
+  <node id="568553350" version="6" timestamp="2014-12-15T05:04:46Z" lat="-27.5027491" lon="-55.1287493"/>
+  <node id="1030704028" version="8" timestamp="2019-02-13T12:53:35Z" lat="-27.4906263" lon="-55.1251815"/>
+  <node id="1030704031" version="7" timestamp="2018-02-26T19:40:48Z" lat="-27.4919089" lon="-55.1271266"/>
+  <node id="1030704035" version="6" timestamp="2014-12-15T05:25:30Z" lat="-27.4955867" lon="-55.1288313"/>
+  <node id="1030704063" version="9" timestamp="2019-02-13T12:46:02Z" lat="-27.4910603" lon="-55.126258"/>
+  <node id="1030704074" version="8" timestamp="2019-02-13T12:46:02Z" lat="-27.4914697" lon="-55.127349"/>
+  <node id="1030704124" version="8" timestamp="2019-02-13T12:53:35Z" lat="-27.4902419" lon="-55.1241834"/>
+  <node id="1030704125" version="8" timestamp="2019-02-14T13:22:23Z" lat="-27.4949548" lon="-55.1271837"/>
+  <node id="1030704138" version="6" timestamp="2015-08-30T03:15:02Z" lat="-27.4927971" lon="-55.1266735"/>
+  <node id="1030704185" version="6" timestamp="2015-08-30T03:15:02Z" lat="-27.4936464" lon="-55.1262656"/>
+  <node id="1030704192" version="11" timestamp="2015-08-30T03:15:02Z" lat="-27.4885242" lon="-55.123832"/>
+  <node id="1030713566" version="4" timestamp="2011-04-18T22:06:15Z" lat="-27.4981275" lon="-55.1273474"/>
+  <node id="1030713631" version="5" timestamp="2019-02-14T13:22:23Z" lat="-27.4972228" lon="-55.1279599"/>
+  <node id="1030713646" version="5" timestamp="2014-12-15T05:43:07Z" lat="-27.4997277" lon="-55.125679"/>
+  <node id="1030713720" version="5" timestamp="2015-05-03T16:17:59Z" lat="-27.4996096" lon="-55.1257217"/>
+  <node id="1030713793" version="8" timestamp="2016-10-24T21:50:18Z" lat="-27.5015585" lon="-55.1249486"/>
+  <node id="1030713850" version="5" timestamp="2012-09-29T20:09:34Z" lat="-27.496286" lon="-55.1284427"/>
+  <node id="1030783982" version="5" timestamp="2018-05-09T02:59:18Z" lat="-27.5051932" lon="-55.1290997"/>
+  <node id="1030784132" version="5" timestamp="2014-12-15T05:04:46Z" lat="-27.5021058" lon="-55.1266478"/>
+  <node id="1122534047" version="3" timestamp="2011-04-18T22:06:12Z" lat="-27.4810697" lon="-55.1085079"/>
+  <node id="1122534097" version="8" timestamp="2018-03-28T03:47:14Z" lat="-27.4820037" lon="-55.1099869"/>
+  <node id="1122534111" version="3" timestamp="2011-04-18T22:51:02Z" lat="-27.4825061" lon="-55.1078112"/>
+  <node id="1122556075" version="4" timestamp="2014-12-13T05:35:38Z" lat="-27.483605" lon="-55.1076536"/>
+  <node id="1245546143" version="4" timestamp="2018-03-11T06:13:39Z" lat="-27.479857" lon="-55.1009012"/>
+  <node id="1245546152" version="4" timestamp="2018-03-02T00:03:13Z" lat="-27.4791026" lon="-55.1018608"/>
+  <node id="1245546158" version="3" timestamp="2020-05-21T16:44:45Z" lat="-27.4781104" lon="-55.1029988"/>
+  <node id="1245546174" version="4" timestamp="2020-05-21T16:44:45Z" lat="-27.4793744" lon="-55.0995561"/>
+  <node id="1245546190" version="2" timestamp="2011-04-18T21:32:03Z" lat="-27.480286" lon="-55.1019435"/>
+  <node id="1245546242" version="4" timestamp="2018-03-02T00:03:13Z" lat="-27.479312" lon="-55.1024109"/>
+  <node id="1245546251" version="4" timestamp="2018-03-11T06:13:39Z" lat="-27.4794636" lon="-55.0999158"/>
+  <node id="1245546255" version="2" timestamp="2011-04-18T22:50:55Z" lat="-27.4800641" lon="-55.1013948"/>
+  <node id="1245546284" version="4" timestamp="2020-05-21T16:44:45Z" lat="-27.4794267" lon="-55.0998373"/>
+  <node id="1245546317" version="3" timestamp="2020-05-21T16:44:45Z" lat="-27.4792988" lon="-55.0993208"/>
+  <node id="1245706224" version="2" timestamp="2011-04-18T21:47:09Z" lat="-27.4977094" lon="-55.1276788"/>
+  <node id="1248364553" version="5" timestamp="2018-05-09T02:59:18Z" lat="-27.5052707" lon="-55.1290846"/>
+  <node id="1452188357" version="3" timestamp="2020-05-21T16:44:45Z" lat="-27.4776945" lon="-55.1019286"/>
+  <node id="1452188374" version="2" timestamp="2014-12-15T14:25:17Z" lat="-27.4780017" lon="-55.0989879"/>
+  <node id="1452188398" version="2" timestamp="2020-05-21T16:44:45Z" lat="-27.4789768" lon="-55.0984882"/>
+  <node id="1452188401" version="2" timestamp="2020-05-21T16:44:45Z" lat="-27.4791217" lon="-55.0988615"/>
+  <node id="1452188404" version="2" timestamp="2020-05-21T16:44:45Z" lat="-27.4791743" lon="-55.0989872"/>
+  <node id="1935964403" version="3" timestamp="2018-03-09T00:52:45Z" lat="-27.480214" lon="-55.1082383">
+    <tag k="traffic_calming" v="hump"/>
+  </node>
+  <node id="1935980364" version="1" timestamp="2012-09-27T22:05:16Z" lat="-27.482323" lon="-55.107901"/>
+  <node id="1936743431" version="2" timestamp="2014-12-13T05:35:39Z" lat="-27.4838483" lon="-55.1075366"/>
+  <node id="1936743450" version="5" timestamp="2018-03-25T12:47:14Z" lat="-27.4843993" lon="-55.1088039"/>
+  <node id="1956802944" version="2" timestamp="2014-12-13T05:35:39Z" lat="-27.4841429" lon="-55.107395"/>
+  <node id="2084383493" version="3" timestamp="2015-05-03T16:17:57Z" lat="-27.5025742" lon="-55.128181"/>
+  <node id="2639758480" version="4" timestamp="2015-08-29T05:03:38Z" lat="-27.4848341" lon="-55.1085892"/>
+  <node id="3232462116" version="4" timestamp="2020-05-21T16:44:45Z" lat="-27.479705" lon="-55.1069049"/>
+  <node id="3232462121" version="1" timestamp="2014-12-13T05:35:35Z" lat="-27.4802588" lon="-55.1084655"/>
+  <node id="3235660967" version="1" timestamp="2014-12-15T05:43:06Z" lat="-27.4990424" lon="-55.1264037"/>
+  <node id="3495230950" version="1" timestamp="2015-05-03T15:33:20Z" lat="-27.5067067" lon="-55.1285006"/>
+  <node id="3495303222" version="1" timestamp="2015-05-03T16:17:55Z" lat="-27.503031" lon="-55.1296133"/>
+  <node id="3495303223" version="2" timestamp="2018-05-09T02:59:18Z" lat="-27.5030879" lon="-55.1297036"/>
+  <node id="3495303224" version="1" timestamp="2015-05-03T16:17:55Z" lat="-27.5019693" lon="-55.1262018"/>
+  <node id="3495303403" version="1" timestamp="2015-05-03T16:17:57Z" lat="-27.4987236" lon="-55.1267908"/>
+  <node id="3495303407" version="1" timestamp="2015-05-03T16:17:57Z" lat="-27.4994602" lon="-55.1259013"/>
+  <node id="3495349929" version="1" timestamp="2015-05-03T16:41:59Z" lat="-27.4801539" lon="-55.1080538"/>
+  <node id="3495436413" version="2" timestamp="2020-05-21T16:44:45Z" lat="-27.479341" lon="-55.0994483"/>
+  <node id="3627421331" version="5" timestamp="2016-05-23T05:02:20Z" lat="-27.4856974" lon="-55.118682"/>
+  <node id="4079992160" version="2" timestamp="2018-03-25T12:47:14Z" lat="-27.4840705" lon="-55.1089663"/>
+  <node id="5023240734" version="1" timestamp="2017-08-09T01:52:16Z" lat="-27.5020071" lon="-55.1263255">
+    <tag k="traffic_calming" v="hump"/>
+  </node>
+  <node id="5446828936" version="2" timestamp="2020-05-21T16:44:45Z" lat="-27.4780064" lon="-55.1027523">
+    <tag k="traffic_calming" v="hump"/>
+  </node>
+  <node id="5446837526" version="1" timestamp="2018-03-02T01:31:43Z" lat="-27.4793538" lon="-55.1061531">
+    <tag k="traffic_calming" v="hump"/>
+  </node>
+  <node id="5502637218" version="2" timestamp="2018-03-25T12:47:14Z" lat="-27.4833476" lon="-55.1093233">
+    <tag k="traffic_calming" v="dip"/>
+  </node>
+  <node id="5503044579" version="1" timestamp="2018-03-25T12:47:10Z" lat="-27.484779" lon="-55.1084437">
+    <tag k="bus" v="yes"/>
+    <tag k="public_transport" v="stop_position"/>
+  </node>
+  <node id="5503044580" version="1" timestamp="2018-03-25T12:47:10Z" lat="-27.4847142" lon="-55.1086484">
+    <tag k="bus" v="yes"/>
+    <tag k="public_transport" v="stop_position"/>
+  </node>
+  <node id="5503044582" version="1" timestamp="2018-03-25T12:47:10Z" lat="-27.4841904" lon="-55.1073716">
+    <tag k="bus" v="yes"/>
+    <tag k="public_transport" v="stop_position"/>
+  </node>
+  <node id="5503044583" version="1" timestamp="2018-03-25T12:47:10Z" lat="-27.4808575" lon="-55.1086106">
+    <tag k="bus" v="yes"/>
+    <tag k="public_transport" v="stop_position"/>
+  </node>
+  <node id="5503044584" version="1" timestamp="2018-03-25T12:47:10Z" lat="-27.4814177" lon="-55.1102763">
+    <tag k="bus" v="yes"/>
+    <tag k="public_transport" v="stop_position"/>
+  </node>
+  <node id="5503044587" version="1" timestamp="2018-03-25T12:47:10Z" lat="-27.481824" lon="-55.1125121">
+    <tag k="bus" v="yes"/>
+    <tag k="public_transport" v="stop_position"/>
+  </node>
+  <node id="5503044614" version="2" timestamp="2018-10-19T06:27:14Z" lat="-27.483693" lon="-55.1172928">
+    <tag k="bus" v="yes"/>
+    <tag k="public_transport" v="stop_position"/>
+  </node>
+  <node id="5503045023" version="1" timestamp="2018-03-25T12:47:12Z" lat="-27.485538" lon="-55.1174336">
+    <tag k="bus" v="yes"/>
+    <tag k="public_transport" v="stop_position"/>
+  </node>
+  <node id="5503045025" version="2" timestamp="2018-12-18T12:32:57Z" lat="-27.4864978" lon="-55.1207307">
+    <tag k="bus" v="yes"/>
+    <tag k="public_transport" v="stop_position"/>
+  </node>
+  <node id="5503045027" version="1" timestamp="2018-03-25T12:47:13Z" lat="-27.4873476" lon="-55.122937">
+    <tag k="bus" v="yes"/>
+    <tag k="public_transport" v="stop_position"/>
+  </node>
+  <node id="5517374514" version="1" timestamp="2018-03-30T22:09:30Z" lat="-27.4923581" lon="-55.1268974"/>
+  <node id="5606061189" version="1" timestamp="2018-05-09T02:59:15Z" lat="-27.5031779" lon="-55.1297747"/>
+  <node id="5606061190" version="1" timestamp="2018-05-09T02:59:15Z" lat="-27.5033201" lon="-55.1297842"/>
+  <node id="7319322677" version="1" timestamp="2020-03-22T13:39:24Z" lat="-27.4859202" lon="-55.1192481"/>
+  <node id="7319357650" version="1" timestamp="2020-03-22T13:40:16Z" lat="-27.4863496" lon="-55.1203481"/>
+  <node id="7319357653" version="1" timestamp="2020-03-22T13:40:16Z" lat="-27.486384" lon="-55.1204369"/>
+  <node id="7545588381" version="1" timestamp="2020-05-21T16:44:45Z" lat="-27.4830355" lon="-55.1078933"/>
+  <node id="7545644586" version="1" timestamp="2020-05-21T16:44:45Z" lat="-27.4796405" lon="-55.106788"/>
+  <node id="7545644587" version="1" timestamp="2020-05-21T16:44:45Z" lat="-27.4795877" lon="-55.1067207"/>
+  <node id="11369731124" version="1" timestamp="2023-11-22T23:27:51Z" lat="-27.48331" lon="-55.1163276"/>
+  <way id="38378356" version="25" timestamp="2023-12-18T18:30:17Z">
+    <nd ref="453503528"/>
+    <nd ref="5503044584"/>
+    <nd ref="1122534097"/>
+    <nd ref="453687851"/>
+    <nd ref="453688786"/>
+    <nd ref="5502637218"/>
+    <nd ref="4079992160"/>
+    <nd ref="1936743450"/>
+    <nd ref="5503044580"/>
+    <nd ref="2639758480"/>
+    <tag k="cycleway:both" v="no"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lanes" v="2"/>
+    <tag k="lit" v="yes"/>
+    <tag k="maxspeed" v="40"/>
+    <tag k="name" v="Alvar Núñez Cabeza de Vaca"/>
+    <tag k="oneway" v="no"/>
+    <tag k="smoothness" v="bad"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="38378460" version="13" timestamp="2017-12-07T22:38:25Z">
+    <nd ref="461627064"/>
+    <nd ref="3627421331"/>
+    <nd ref="461627063"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lit" v="yes"/>
+    <tag k="name" v="9 de Julio"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="source" v="GPS"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="38391043" version="7" timestamp="2026-05-28T23:04:25Z">
+    <nd ref="453676091"/>
+    <nd ref="453676092"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lit" v="yes"/>
+    <tag k="noname" v="yes"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="38391177" version="15" timestamp="2018-02-17T22:34:59Z">
+    <nd ref="455748993"/>
+    <nd ref="455743510"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lit" v="no"/>
+    <tag k="name" v="Juan Joerg"/>
+    <tag k="oneway" v="no"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="38653699" version="26" timestamp="2026-05-17T22:10:18Z">
+    <nd ref="455739314"/>
+    <nd ref="5503044587"/>
+    <nd ref="455743519"/>
+    <tag k="highway" v="primary"/>
+    <tag k="lanes" v="2"/>
+    <tag k="lit" v="yes"/>
+    <tag k="maxspeed" v="60"/>
+    <tag k="maxspeed:type" v="sign"/>
+    <tag k="name" v="Avenida Sarmiento"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="ref" v="RP103"/>
+    <tag k="source:ref" v="IDE Misiones"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="38978437" version="14" timestamp="2023-12-18T18:30:17Z">
+    <nd ref="453689213"/>
+    <nd ref="7545588381"/>
+    <nd ref="453689215"/>
+    <nd ref="1122556075"/>
+    <nd ref="1936743431"/>
+    <nd ref="1956802944"/>
+    <nd ref="5503044582"/>
+    <nd ref="453689219"/>
+    <tag k="alt_name" v="Código 675"/>
+    <tag k="cycleway:both" v="no"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lit" v="yes"/>
+    <tag k="name" v="Arroyo Guaraipo"/>
+    <tag k="oneway" v="no"/>
+    <tag k="smoothness" v="bad"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="39038333" version="11" timestamp="2019-10-18T13:48:22Z">
+    <nd ref="453503529"/>
+    <nd ref="464736493"/>
+    <tag k="highway" v="primary"/>
+    <tag k="maxspeed" v="60"/>
+    <tag k="name" v="Avenida de Las Américas"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="ref" v="RP103"/>
+    <tag k="source:ref" v="IDE Misiones"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="88820436" version="7" timestamp="2021-02-19T23:39:51Z">
+    <nd ref="568546699"/>
+    <nd ref="1030713566"/>
+    <nd ref="1245706224"/>
+    <nd ref="1030713631"/>
+    <nd ref="1030713850"/>
+    <nd ref="1030704035"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Río Cuarto"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="88821075" version="9" timestamp="2021-02-19T23:39:51Z">
+    <nd ref="1030713646"/>
+    <nd ref="1030713720"/>
+    <nd ref="3495303407"/>
+    <nd ref="3235660967"/>
+    <nd ref="3495303403"/>
+    <nd ref="568546699"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Río Cuarto"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="88825238" version="12" timestamp="2015-06-25T06:05:14Z">
+    <nd ref="568553333"/>
+    <nd ref="3495230950"/>
+    <nd ref="568553325"/>
+    <nd ref="1248364553"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Lago Gutiérrez"/>
+  </way>
+  <way id="109192647" version="5" timestamp="2020-03-22T13:40:16Z">
+    <nd ref="453506028"/>
+    <nd ref="7319357650"/>
+    <nd ref="7319357653"/>
+    <nd ref="5503045025"/>
+    <nd ref="453506030"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lanes" v="2"/>
+    <tag k="lit" v="yes"/>
+    <tag k="maxspeed" v="40"/>
+    <tag k="name" v="9 de Julio"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="109192649" version="4" timestamp="2026-05-28T23:02:56Z">
+    <nd ref="453506030"/>
+    <nd ref="453507392"/>
+    <nd ref="453505938"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lanes" v="2"/>
+    <tag k="lit" v="yes"/>
+    <tag k="maxspeed" v="40"/>
+    <tag k="name" v="9 de Julio"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="109195077" version="4" timestamp="2020-03-22T13:39:24Z">
+    <nd ref="461627063"/>
+    <nd ref="7319322677"/>
+    <nd ref="453506028"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lanes" v="2"/>
+    <tag k="lit" v="yes"/>
+    <tag k="maxspeed" v="40"/>
+    <tag k="name" v="9 de Julio"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="131984877" version="3" timestamp="2018-03-02T00:28:56Z">
+    <nd ref="1452188374"/>
+    <nd ref="1452188398"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Codigo 813"/>
+    <tag k="oneway" v="no"/>
+    <tag k="surface" v="cobblestone:flattened"/>
+  </way>
+  <way id="295759673" version="8" timestamp="2018-10-19T06:11:05Z">
+    <nd ref="3495303223"/>
+    <nd ref="3495303222"/>
+    <nd ref="568549395"/>
+    <nd ref="568553350"/>
+    <nd ref="2084383493"/>
+    <nd ref="568553302"/>
+    <nd ref="1030784132"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Pergamino"/>
+  </way>
+  <way id="318913029" version="9" timestamp="2026-08-29T04:44:46Z">
+    <nd ref="453870828"/>
+    <nd ref="5503044614"/>
+    <nd ref="453676091"/>
+    <tag k="highway" v="primary"/>
+    <tag k="lanes" v="2"/>
+    <tag k="lit" v="yes"/>
+    <tag k="name" v="Avenida Sarmiento"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="ref" v="RP103"/>
+    <tag k="sidewalk" v="both"/>
+    <tag k="source:ref" v="IDE Misiones"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="318915633" version="11" timestamp="2026-11-17T17:48:51Z">
+    <nd ref="453676094"/>
+    <nd ref="461627064"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="lanes" v="2"/>
+    <tag k="lit" v="yes"/>
+    <tag k="maxspeed" v="60"/>
+    <tag k="name" v="Avenida Libertad"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="ref" v="RP5"/>
+    <tag k="sidewalk" v="both"/>
+    <tag k="source:ref" v="IDE Misiones"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="318915639" version="5" timestamp="2026-05-28T23:04:24Z">
+    <nd ref="453676092"/>
+    <nd ref="453676093"/>
+    <nd ref="5503045023"/>
+    <nd ref="453676094"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lanes" v="2"/>
+    <tag k="lit" v="yes"/>
+    <tag k="maxspeed" v="40"/>
+    <tag k="name" v="Chubut"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="320471115" version="4" timestamp="2018-03-18T00:30:57Z">
+    <nd ref="453503528"/>
+    <nd ref="453503529"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lit" v="yes"/>
+    <tag k="name" v="Alvar Núñez Cabeza de Vaca"/>
+    <tag k="oneway" v="no"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="320471125" version="10" timestamp="2026-05-17T22:10:05Z">
+    <nd ref="464736493"/>
+    <nd ref="455739314"/>
+    <tag k="highway" v="primary"/>
+    <tag k="lanes" v="2"/>
+    <tag k="lit" v="yes"/>
+    <tag k="maxspeed" v="60"/>
+    <tag k="name" v="Avenida de Las Américas"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="ref" v="RP103"/>
+    <tag k="source:ref" v="IDE Misiones"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="323565481" version="11" timestamp="2019-10-18T13:48:22Z">
+    <nd ref="1452188357"/>
+    <nd ref="5446828936"/>
+    <nd ref="1245546158"/>
+    <nd ref="483184911"/>
+    <nd ref="5446837526"/>
+    <nd ref="483169298"/>
+    <nd ref="568532765"/>
+    <tag k="highway" v="primary"/>
+    <tag k="maxspeed" v="60"/>
+    <tag k="name" v="Avenida de Las Américas"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="ref" v="RP103"/>
+    <tag k="source:ref" v="IDE Misiones"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="323565487" version="4" timestamp="2018-03-02T00:35:00Z">
+    <nd ref="1245546143"/>
+    <nd ref="1245546255"/>
+    <nd ref="1245546190"/>
+    <tag k="alt_name" v="Isla Alejandro Primero"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Isla Alejandro I"/>
+    <tag k="oneway" v="no"/>
+    <tag k="surface" v="cobblestone:flattened"/>
+  </way>
+  <way id="323565489" version="4" timestamp="2018-03-02T00:03:13Z">
+    <nd ref="483184903"/>
+    <nd ref="483184908"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lit" v="yes"/>
+    <tag k="maxspeed" v="40"/>
+    <tag k="name" v="Isla Shetland del Sur"/>
+    <tag k="oneway" v="no"/>
+    <tag k="source" v="GPS"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="323565490" version="3" timestamp="2018-02-17T22:36:52Z">
+    <nd ref="483184908"/>
+    <nd ref="1452188357"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lit" v="yes"/>
+    <tag k="name" v="Isla Shetland del Sur"/>
+    <tag k="oneway" v="no"/>
+    <tag k="source" v="GPS"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="323565495" version="4" timestamp="2018-03-02T00:03:14Z">
+    <nd ref="483184903"/>
+    <nd ref="1245546152"/>
+    <nd ref="1245546242"/>
+    <tag k="highway" v="residential"/>
+    <tag k="maxspeed" v="40"/>
+    <tag k="name" v="Isla Soledad"/>
+    <tag k="oneway" v="no"/>
+    <tag k="source" v="GPS"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="323565496" version="5" timestamp="2018-04-22T01:32:07Z">
+    <nd ref="455743510"/>
+    <nd ref="5503044583"/>
+    <nd ref="1122534047"/>
+    <nd ref="483101608"/>
+    <nd ref="1935980364"/>
+    <nd ref="1122534111"/>
+    <nd ref="455747727"/>
+    <nd ref="453689213"/>
+    <tag k="alt_name" v="Código 681"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lit" v="yes"/>
+    <tag k="name" v="Juan Joerg"/>
+    <tag k="oneway" v="no"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="343593637" version="4" timestamp="2018-03-25T12:47:19Z">
+    <nd ref="453505938"/>
+    <nd ref="5503045027"/>
+    <nd ref="461644010"/>
+    <nd ref="464710849"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lanes" v="2"/>
+    <tag k="lit" v="yes"/>
+    <tag k="maxspeed" v="40"/>
+    <tag k="name" v="9 de Julio"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="344645293" version="3" timestamp="2018-03-02T00:35:01Z">
+    <nd ref="1245546317"/>
+    <nd ref="3495436413"/>
+    <nd ref="1245546174"/>
+    <nd ref="1245546284"/>
+    <nd ref="1245546251"/>
+    <nd ref="1245546143"/>
+    <tag k="alt_name" v="Isla Alejandro Primero"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Isla Alejandro I"/>
+    <tag k="oneway" v="no"/>
+    <tag k="surface" v="cobblestone:flattened"/>
+  </way>
+  <way id="344645297" version="3" timestamp="2018-03-02T00:03:14Z">
+    <nd ref="1245546190"/>
+    <nd ref="1245546242"/>
+    <tag k="highway" v="residential"/>
+    <tag k="maxspeed" v="40"/>
+    <tag k="name" v="Isla Werkner"/>
+    <tag k="oneway" v="no"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="344645301" version="8" timestamp="2022-10-29T23:50:45Z">
+    <nd ref="2639758480"/>
+    <nd ref="5503044579"/>
+    <nd ref="453689399"/>
+    <tag k="cycleway:both" v="no"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lanes" v="2"/>
+    <tag k="maxspeed" v="40"/>
+    <tag k="name" v="Lambruschini"/>
+    <tag k="source:maxspeed" v="sign"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="356151798" version="8" timestamp="2026-05-17T22:11:14Z">
+    <nd ref="455745672"/>
+    <nd ref="453688407"/>
+    <nd ref="455747718"/>
+    <nd ref="11369731124"/>
+    <tag k="highway" v="primary"/>
+    <tag k="lanes" v="2"/>
+    <tag k="lit" v="yes"/>
+    <tag k="name" v="Avenida Sarmiento"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="ref" v="RP103"/>
+    <tag k="sidewalk" v="both"/>
+    <tag k="source:ref" v="IDE Misiones"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="356168227" version="1" timestamp="2015-06-25T05:45:02Z">
+    <nd ref="464710848"/>
+    <nd ref="464665677"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxspeed" v="60"/>
+    <tag k="name" v="Avenida Tucumán"/>
+    <tag k="oneway" v="no"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="356168228" version="2" timestamp="2023-06-05T11:30:35Z">
+    <nd ref="464710849"/>
+    <nd ref="1030704192"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxspeed" v="60"/>
+    <tag k="name" v="Avenida Tucumán"/>
+    <tag k="oneway" v="no"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="356168230" version="2" timestamp="2018-10-28T18:45:54Z">
+    <nd ref="1030704063"/>
+    <nd ref="1030704028"/>
+    <nd ref="1030704124"/>
+    <nd ref="464665677"/>
+    <tag k="alt_name" v="Luis Piedrabuena"/>
+    <tag k="alt_name_1" v="Piedrabuena"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Comandante Luis Piedrabuena"/>
+    <tag k="oneway" v="no"/>
+  </way>
+  <way id="356168232" version="4" timestamp="2021-09-21T13:57:40Z">
+    <nd ref="568546623"/>
+    <nd ref="1030704185"/>
+    <nd ref="1030704138"/>
+    <nd ref="5517374514"/>
+    <nd ref="1030704031"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Concordia"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="356168233" version="1" timestamp="2015-06-25T05:45:03Z">
+    <nd ref="1030704035"/>
+    <nd ref="1030704125"/>
+    <nd ref="568546634"/>
+    <nd ref="568546623"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Estanislao del Campo"/>
+  </way>
+  <way id="356168235" version="3" timestamp="2018-03-02T00:35:01Z">
+    <nd ref="1452188398"/>
+    <nd ref="1452188401"/>
+    <nd ref="1452188404"/>
+    <nd ref="1245546317"/>
+    <tag k="alt_name" v="Isla Alejandro Primero"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Isla Alejandro I"/>
+    <tag k="oneway" v="no"/>
+    <tag k="surface" v="cobblestone:flattened"/>
+  </way>
+  <way id="356178498" version="10" timestamp="2026-05-17T22:09:43Z">
+    <nd ref="568532765"/>
+    <nd ref="7545644587"/>
+    <nd ref="7545644586"/>
+    <nd ref="3232462116"/>
+    <nd ref="3495349929"/>
+    <nd ref="1935964403"/>
+    <nd ref="3232462121"/>
+    <tag k="highway" v="primary"/>
+    <tag k="lit" v="yes"/>
+    <tag k="maxspeed" v="60"/>
+    <tag k="name" v="Avenida de Las Américas"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="ref" v="RP103"/>
+    <tag k="source:ref" v="IDE Misiones"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="356178503" version="2" timestamp="2018-05-09T02:59:19Z">
+    <nd ref="1248364553"/>
+    <nd ref="1030783982"/>
+    <nd ref="5606061190"/>
+    <nd ref="5606061189"/>
+    <nd ref="3495303223"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Lago Gutiérrez"/>
+  </way>
+  <way id="502757134" version="4" timestamp="2026-05-17T22:10:51Z">
+    <nd ref="455743519"/>
+    <nd ref="455745672"/>
+    <tag k="highway" v="primary"/>
+    <tag k="lanes" v="2"/>
+    <tag k="lit" v="yes"/>
+    <tag k="maxspeed" v="60"/>
+    <tag k="maxspeed:type" v="sign"/>
+    <tag k="name" v="Avenida Sarmiento"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="ref" v="RP103"/>
+    <tag k="source:ref" v="IDE Misiones"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="572780266" version="2" timestamp="2022-10-29T23:43:58Z">
+    <nd ref="453689399"/>
+    <nd ref="453689219"/>
+    <tag k="cycleway:both" v="no"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lanes" v="2"/>
+    <tag k="maxspeed" v="40"/>
+    <tag k="name" v="Lambruschini"/>
+    <tag k="source:maxspeed" v="sign"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="635883203" version="2" timestamp="2021-02-19T23:39:51Z">
+    <nd ref="1030713793"/>
+    <nd ref="1030713646"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Río Cuarto"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="635883206" version="1" timestamp="2018-10-19T06:11:04Z">
+    <nd ref="1030784132"/>
+    <nd ref="5023240734"/>
+    <nd ref="3495303224"/>
+    <nd ref="1030713793"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Pergamino"/>
+  </way>
+  <way id="638806251" version="1" timestamp="2018-10-28T18:45:53Z">
+    <nd ref="1030704074"/>
+    <nd ref="1030704063"/>
+    <tag k="alt_name" v="Luis Piedrabuena"/>
+    <tag k="alt_name_1" v="Piedrabuena"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Comandante Luis Piedrabuena"/>
+    <tag k="oneway" v="no"/>
+  </way>
+  <way id="758626462" version="3" timestamp="2026-05-17T22:09:44Z">
+    <nd ref="483169276"/>
+    <nd ref="455748993"/>
+    <tag k="highway" v="primary"/>
+    <tag k="lanes" v="2"/>
+    <tag k="lit" v="yes"/>
+    <tag k="maxspeed" v="60"/>
+    <tag k="name" v="Avenida de Las Américas"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="ref" v="RP103"/>
+    <tag k="source:ref" v="IDE Misiones"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="758626463" version="2" timestamp="2022-10-20T23:09:10Z">
+    <nd ref="3232462121"/>
+    <nd ref="483169276"/>
+    <tag k="highway" v="primary"/>
+    <tag k="lanes" v="2"/>
+    <tag k="maxspeed" v="60"/>
+    <tag k="name" v="Avenida de Las Américas"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="ref" v="RP103"/>
+    <tag k="source:ref" v="IDE Misiones"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="985529231" version="1" timestamp="2021-09-21T13:57:40Z">
+    <nd ref="1030704074"/>
+    <nd ref="1030704031"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Concordia"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="1179705513" version="1" timestamp="2023-06-05T11:30:35Z">
+    <nd ref="1030704192"/>
+    <nd ref="464710848"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxspeed" v="60"/>
+    <tag k="name" v="Avenida Tucumán"/>
+    <tag k="oneway" v="no"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <way id="1226039913" version="2" timestamp="2026-03-12T22:44:49Z">
+    <nd ref="11369731124"/>
+    <nd ref="453870828"/>
+    <tag k="highway" v="primary"/>
+    <tag k="lanes" v="2"/>
+    <tag k="name" v="Avenida Sarmiento"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="ref" v="RP103"/>
+    <tag k="sidewalk" v="both"/>
+    <tag k="source:ref" v="IDE Misiones"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+  <relation id="5317321" version="11" timestamp="2023-11-22T23:27:51Z">
+    <member type="way" ref="131984877" role=""/>
+    <member type="way" ref="356168235" role=""/>
+    <member type="way" ref="344645293" role=""/>
+    <member type="way" ref="323565487" role=""/>
+    <member type="way" ref="344645297" role=""/>
+    <member type="way" ref="323565495" role=""/>
+    <member type="way" ref="323565489" role=""/>
+    <member type="way" ref="323565490" role=""/>
+    <member type="way" ref="323565481" role=""/>
+    <member type="way" ref="356178498" role=""/>
+    <member type="way" ref="758626463" role=""/>
+    <member type="way" ref="758626462" role=""/>
+    <member type="way" ref="38391177" role=""/>
+    <member type="way" ref="323565496" role=""/>
+    <member type="way" ref="38978437" role=""/>
+    <member type="way" ref="572780266" role=""/>
+    <member type="way" ref="344645301" role=""/>
+    <member type="way" ref="38378356" role=""/>
+    <member type="way" ref="320471115" role=""/>
+    <member type="way" ref="39038333" role=""/>
+    <member type="way" ref="320471125" role=""/>
+    <member type="way" ref="38653699" role=""/>
+    <member type="way" ref="502757134" role=""/>
+    <member type="way" ref="356151798" role=""/>
+    <member type="way" ref="1226039913" role=""/>
+    <member type="way" ref="318913029" role=""/>
+    <member type="way" ref="38391043" role=""/>
+    <member type="way" ref="318915639" role=""/>
+    <member type="way" ref="318915633" role=""/>
+    <member type="way" ref="38378460" role=""/>
+    <member type="way" ref="109195077" role=""/>
+    <member type="way" ref="109192647" role=""/>
+    <member type="way" ref="109192649" role=""/>
+    <member type="way" ref="343593637" role=""/>
+    <member type="way" ref="356168228" role=""/>
+    <member type="way" ref="1179705513" role=""/>
+    <member type="way" ref="356168227" role=""/>
+    <member type="way" ref="356168230" role=""/>
+    <member type="way" ref="638806251" role=""/>
+    <member type="way" ref="985529231" role=""/>
+    <member type="way" ref="356168232" role=""/>
+    <member type="way" ref="356168233" role=""/>
+    <member type="way" ref="88820436" role=""/>
+    <member type="way" ref="635883203" role=""/>
+    <member type="way" ref="88821075" role=""/>
+    <member type="way" ref="88820436" role=""/>
+    <member type="way" ref="635883206" role=""/>
+    <member type="way" ref="295759673" role=""/>
+    <member type="way" ref="356178503" role=""/>
+    <member type="way" ref="88825238" role=""/>
+    <tag k="from" v="Villa Barreyro"/>
+    <tag k="name" v="Línea 9A: Villa Barreyro → Villa Cristian"/>
+    <tag k="network" v="Oberá"/>
+    <tag k="operator" v="Capital del Monte"/>
+    <tag k="public_transport:version" v="2"/>
+    <tag k="ref" v="9A"/>
+    <tag k="route" v="bus"/>
+    <tag k="to" v="Villa Cristian"/>
+    <tag k="type" v="route"/>
+  </relation>
+</osm>

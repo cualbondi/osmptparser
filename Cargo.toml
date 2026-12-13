@@ -1,11 +1,12 @@
 [package]
 name = "osmptparser"
 description = "Openstreetmap Public Transport Parser"
-version = "4.3.1"
+version = "5.0.0"
 authors = ["Julian Perelli <jperelli@gmail.com>"]
 edition = "2018"
 license = "AGPL-3.0-or-later"
 readme = "README.md"
+repository = "https://github.com/cualbondi/osmptparser"
 
 [lib]
 name = "osmptparser"
@@ -17,12 +18,21 @@ bench = false
 [dependencies]
 # osm_pbf_iter = { path = "../rust-osm-pbf-iter" }
 # osm_pbf_iter = { git = "https://github.com/astro/rust-osm-pbf-iter", rev="a7849efd7ac33768f0e982879ca1c6acc3ff82a6" }
-osm_pbf_iter = "0.2.3"
 crossbeam = "0.8.5"
 num_cpus = "1.17.0"
-rustc-hash = "2.1.3"
+rustc-hash = "2.1.4"
 structopt = "0.3.26"
-serde_json = "1.0.151"
+serde_json = "1.0.157"
+serde = "1.0.230"
+roxmltree = "0.21.3"
+
+# the pbf reader needs a C compiler for libdeflate and threads: not for wasm
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+osm_pbf_iter = "0.2.3"
+protobuf_iter = "0.1.3"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2.130"
 
 [dev-dependencies]
 criterion = "0.8.2"
