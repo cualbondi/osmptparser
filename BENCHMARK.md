@@ -1,6 +1,6 @@
 # Benchmark
 
-This page compares the time and memory that osmptparser v5 and four other OpenStreetMap public transport checkers need to check every route in the same data.
+This page compares the time and memory that osmptparser v5 (the native build and the WebAssembly build) and four other OpenStreetMap public transport checkers need to check every route in the same data, and the number of findings they report. A separate section, [Comparison of checks](#comparison-of-checks), compares the rules of the tools.
 
 ![Wall time to check every public transport route, per tool and dataset](docs/benchmark/benchmark.svg)
 
@@ -11,6 +11,7 @@ On these datasets osmptparser is the fastest of the five tools. The tools do not
 | Tool | Version | What ran |
 |---|---|---|
 | [osmptparser](https://github.com/cualbondi/osmptparser) | v5.0.0, release build of this branch | `osmptparser <pbf> -p`: default options, checker and converter, GeoJSON written to a file |
+| osmptparser, wasm in Chrome | v5.0.0, `wasm-pack build --release --target web`, headless Chrome 156 | `ptv2(text, "")` on the text of the XML route extract, on one thread |
 | [JOSM validator](https://josm.openstreetmap.de/) | JOSM 19700, OpenJDK 17.0.21 | The `PublicTransportRouteTest` and `RelationChecker` tests, on every relation |
 | [PTNA](https://github.com/osm-ToniE/ptna) | commit `d7d174a` (2026-12-09), Perl 5.34 | `ptna-routes.pl` with the checks listed in [Commands](#commands), without a routes CSV |
 | [pt_assistant](https://github.com/JOSM/pt_assistant) | plugin version 916, commit `e1338e4`, on JOSM 19700 | `PTAssistantValidatorTest`, on every relation |
@@ -33,12 +34,13 @@ Bounding boxes (west, south, east, north): La Plata `-58.20,-35.05,-57.80,-34.80
 
 - **Machine:** 8 vCPU Intel Xeon, 31 GB RAM, Ubuntu 22.04, Linux 6.8.
 - **One process at a time:** every run started after the previous one ended, and nothing else ran on the machine.
-- **Three runs:** each tool ran three times per dataset. Tables show the median. [Raw runs](#raw-runs) lists every run.
-- **Measurement:** `/usr/bin/time` gives wall time, user plus system CPU time and peak resident set size of the process.
+- **Three runs:** each tool ran three times per dataset. Tables show the median.
+- **Measurement:** `/usr/bin/time` gives wall time and peak resident set size of the process.
 - **Input:** each tool read the input format it supports:
   - osmptparser read the PBF.
-  - PTNA, the JOSM validator and pt_assistant read an OSM XML extract of the route and route_master relations with their members, made with `osmium tags-filter`. The time to make it is in [Input preparation](#input-preparation), not in the main table.
-  - Osmose imported the whole PBF into PostGIS. The import time is in [Input preparation](#input-preparation), not in the main table.
+  - PTNA, the JOSM validator and pt_assistant read an OSM XML extract of the route and route_master relations with their members, made with `osmium tags-filter`. The time to make it is in [Input preparation](#end-to-end), not in the wall time table.
+  - Osmose imported the whole PBF into PostGIS. The import time is in [Input preparation](#end-to-end), not in the wall time table.
+- **wasm in Chrome:** the page fetches the XML route extract, then calls `ptv2` three times, in three fresh browser profiles. The time is the median of the six second and third calls, measured with `performance.now()`. It excludes starting the browser, loading the module (about 10 ms), fetching the file and `JSON.parse` of the result. The first call of a page is slower (0.63, 0.79, 2.62 and 15.6 s) while Chrome is still optimizing the module. Memory is the size of the module's linear memory after the calls, not a resident set size.
 - **JOSM and pt_assistant:** JOSM has no command that runs only chosen validator tests, so a 60-line Java harness loads the XML with JOSM's `OsmReader` and calls the tests directly, without the GUI. The time includes JVM start and loading the file. The JVM ran with `-Xmx16g`.
 
 ## Results
@@ -56,7 +58,7 @@ Seconds, median of three runs.
 | pt_assistant | 7.61 | 6.93 | 71.0 | n/a |
 | Osmose | 30.0 | 71.9 | 497 | 1,830 |
 
-The wasm row is the browser build in headless Chrome, reading the same XML route extract as PTNA and JOSM on one thread. It is the median of six `ptv2` calls and excludes starting the browser and fetching the file; see [In the browser](#in-the-browser).
+The wasm row is the browser build in headless Chrome, reading the same XML route extract as PTNA and JOSM on one thread. It is the median of six `ptv2` calls and excludes starting the browser and fetching the file.
 
 The same medians as a multiple of the osmptparser time:
 
@@ -68,49 +70,6 @@ The same medians as a multiple of the osmptparser time:
 | PTNA | 40× | 48× | 54× | 34× |
 | pt_assistant | 76× | 63× | 296× | n/a |
 | Osmose | 300× | 654× | 2,073× | 640× |
-
-### CPU time
-
-User plus system seconds, median of three runs. osmptparser and the JVM use several cores, so their CPU time is higher than their wall time. PTNA uses one core.
-
-![CPU time per tool and dataset](docs/benchmark/benchmark-cpu.svg)
-
-| Tool | La Plata | Rosario | Córdoba | Argentina |
-|---|---:|---:|---:|---:|
-| osmptparser v5 | 0.43 | 0.50 | 1.17 | 16.7 |
-| JOSM validator | 8.20 | 8.24 | 9.30 | 25.1 |
-| PTNA | 3.96 | 5.22 | 13.1 | 96.5 |
-| pt_assistant | 14.8 | 14.6 | 80.7 | n/a |
-
-Osmose does its work inside PostgreSQL containers, so `/usr/bin/time` only saw the Docker client. Its CPU time and memory were not measured.
-
-### Peak memory
-
-Peak resident set size in MB, median of three runs.
-
-![Peak memory per tool and dataset](docs/benchmark/benchmark-memory.svg)
-
-| Tool | La Plata | Rosario | Córdoba | Argentina |
-|---|---:|---:|---:|---:|
-| osmptparser v5 | 36 | 52 | 87 | 544 |
-| JOSM validator | 340 | 355 | 578 | 1,400 |
-| PTNA | 143 | 159 | 339 | 2,245 |
-| pt_assistant | 508 | 445 | 602 | n/a |
-
-### Routes per second
-
-![Routes checked per second, per tool and dataset](docs/benchmark/benchmark-throughput.svg)
-
-### Input preparation
-
-Wall seconds, one run each.
-
-| Step | La Plata | Rosario | Córdoba | Argentina |
-|---|---:|---:|---:|---:|
-| `osmium tags-filter` to OSM XML (PTNA, JOSM, pt_assistant) | 1.41 | 1.57 | 1.66 | 5.55 |
-| Osmose PostGIS import | 30.2 | 44.4 | 53.7 | 2,886 |
-
-The Osmose import of a city failed at its last step, which records the data timestamp from a `state.txt` file that a local extract does not have. The tables were already loaded and the analyser ran on them. The Argentina import completed.
 
 ### End to end
 
@@ -129,19 +88,63 @@ Wall seconds from the PBF to the result: the median check time plus the preparat
 
 The wasm row adds the `osmium tags-filter` time, because the browser build read that XML extract.
 
+Input preparation, wall seconds, one run each:
+
+| Step | La Plata | Rosario | Córdoba | Argentina |
+|---|---:|---:|---:|---:|
+| `osmium tags-filter` to OSM XML (PTNA, JOSM, pt_assistant) | 1.41 | 1.57 | 1.66 | 5.55 |
+| Osmose PostGIS import | 30.2 | 44.4 | 53.7 | 2,886 |
+
+The Osmose import of a city failed at its last step, which records the data timestamp from a `state.txt` file that a local extract does not have. The tables were already loaded and the analyser ran on them. The Argentina import completed.
+
+### Routes per second
+
+Route relations in the dataset divided by the median wall time.
+
+![Routes checked per second, per tool and dataset](docs/benchmark/benchmark-throughput.svg)
+
+| Tool | La Plata | Rosario | Córdoba | Argentina |
+|---|---:|---:|---:|---:|
+| osmptparser v5 | 2,740 | 1,455 | 1,317 | 1,422 |
+| osmptparser v5, wasm in Chrome | 609 | 254 | 131 | 284 |
+| JOSM validator | 130 | 73 | 119 | 391 |
+| PTNA | 69 | 31 | 24 | 42 |
+| pt_assistant | 36 | 23 | 4 | n/a |
+| Osmose | 9 | 2 | 1 | 2 |
+
+### Peak memory
+
+Peak resident set size in MB, median of three runs. For the wasm row, the linear memory of the module after the calls, which does not include the input and output strings held by JavaScript.
+
+![Peak memory per tool and dataset](docs/benchmark/benchmark-memory.svg)
+
+| Tool | La Plata | Rosario | Córdoba | Argentina |
+|---|---:|---:|---:|---:|
+| osmptparser v5 | 36 | 52 | 87 | 544 |
+| osmptparser v5, wasm in Chrome | 73 | 97 | 198 | 1,750 |
+| JOSM validator | 340 | 355 | 578 | 1,400 |
+| PTNA | 143 | 159 | 339 | 2,245 |
+| pt_assistant | 508 | 445 | 602 | n/a |
+
+Osmose does its work inside PostgreSQL containers, so `/usr/bin/time` only saw the Docker client. Its memory was not measured.
+
 ### Findings reported
 
 The number of findings each tool reported. The tools check different things and count differently, so these numbers describe output volume, not accuracy. Nobody verified whether each finding is correct.
 
+![Findings reported, per tool and dataset](docs/benchmark/benchmark-findings.svg)
+
 | Tool | La Plata | Rosario | Córdoba | Argentina |
 |---|---:|---:|---:|---:|
-| osmptparser | 1,058 | 286 | 1,030 | 12,795 |
+| osmptparser v5 | 1,058 | 286 | 1,030 | 12,795 |
+| osmptparser v5, wasm in Chrome | 1,058 | 286 | 1,030 | 12,795 |
 | JOSM validator | 329 | 243 | 334 | 5,271 |
 | PTNA | 1,279 | 60 | 765 | 10,812 |
 | pt_assistant | 1,001 | 271 | 531 | n/a |
 | Osmose | 856 | 419 | 3,372 | n/a |
 
 - **osmptparser:** checks with status `warning` or `error`. One check counts once per route, however many members it concerns. These counts are from the current branch (36 checks), not from the v5.0.0 build (27 checks) that the time and memory tables measured.
+- **wasm:** the same checker code as the native build, so the same findings.
 - **JOSM validator:** errors of the two tests. `RelationChecker` reports "Route scheme is unspecified" on nearly every route, also on routes that have `public_transport:version=2`: it does so when no relation preset matches, and the harness does not load JOSM's presets.
 - **PTNA:** lines in the issues column of the HTML report.
 - **pt_assistant:** errors of the validator test.
@@ -163,43 +166,18 @@ osmptparser checker results per dataset, by the `category` of the check (`ptv2`:
 | Córdoba | 316 | 11 | 305 | 0 | 8,752 | 644 |
 | Argentina | 4,068 | 399 | 3,471 | 198 | 119,164 | 6,144 |
 
-The native CLI gives the same counts on the PBF and on the XML route extract of the three cities. The browser build runs the same checker code; its counts were not compared.
-
-## In the browser
-
-The WebAssembly build (`wasm-pack build --release --target web`) ran in headless Chrome 156 on the same OSM XML route extracts that PTNA and JOSM read. The page fetches the file, then calls `ptv2(text, "")` three times. The time is the `ptv2` call alone, measured with `performance.now()`: it excludes loading the module (about 10 ms), fetching the file, and `JSON.parse` of the result. Each dataset ran in three fresh browser profiles.
-
-For reference, the native CLI read the same XML file with 8 threads and with `--cpus 1`, timed from process start to exit. The browser build always uses one thread.
-
-![Wall time of the browser build against the native CLI on the same XML input](docs/benchmark/benchmark-browser.svg)
-
-| Dataset | Routes | XML MB | Native, 8 threads s | Native, 1 thread s | Chrome wasm, first call s | Chrome wasm, later calls s | `JSON.parse` s | Output MB | wasm memory MB | Native peak RSS MB |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| La Plata | 274 | 7.6 | 0.18 | 0.35 | 0.63 | 0.45 | 0.04 | 6.2 | 73 | 77 |
-| Rosario | 160 | 12.2 | 0.27 | 0.44 | 0.79 | 0.63 | 0.03 | 6.8 | 97 | 126 |
-| Córdoba | 316 | 25.9 | 0.58 | 1.29 | 2.62 | 2.42 | 0.12 | 20.8 | 198 | 236 |
-| Argentina | 4,068 | 187.3 | 4.29 | 9.52 | 15.6 | 14.3 | 0.82 | 157.9 | 1,750 | 1,760 |
-
-- **First call:** the first `ptv2` call in a page, while Chrome is still optimizing the module. Median of three pages.
-- **Later calls:** the second and third calls. Median of six.
-- **wasm memory:** the size of the module's linear memory after the calls, which never shrinks. It does not include the input and output strings held by JavaScript.
-
-The browser build is about 1.5 to 2 times slower than the native build on one thread. A page that checks one edited route calls `ptv2` with a few hundred elements, not a city, so these are upper bounds for that use.
+The wasm build gives the same counts as the native build in every cell of both tables. For this count it ran in Node 22, not in Chrome, on the XML route extracts.
 
 ## What the numbers do not show
 
 - **Different checks.** Each tool has its own rule set. Osmose's analyser runs spatial SQL that the others do not, and PTNA is built to compare routes with a list of expected lines, which this benchmark did not give it.
 - **Different input.** osmptparser read the whole PBF. Three tools read a pre-filtered extract, which is less work for them. Osmose read a database.
 - **More work in osmptparser.** Its time includes building the route geometry and writing GeoJSON, which no other tool does.
+- **wasm measures less.** Its time is the `ptv2` call alone, and its input is the pre-filtered XML extract.
 - **Batch use only.** JOSM and pt_assistant are editor tools meant for one area or route at a time. The harness measures their tests, not the editor.
 - **One run for Osmose on Argentina.** The analyser took 1,830 s, so it ran once.
 - **Run-to-run spread.** pt_assistant on Córdoba ranged from 62 to 79 s. For osmptparser on the cities, the 0.01 s resolution of `/usr/bin/time` is about 10% of the value.
-
-## Runs that did not finish
-
-- **pt_assistant on Argentina:** stopped after 25 minutes without a result. A stack dump showed it in `PTStop.findPotentialStopPositions`, which scans the nodes of the dataset for each stop.
-- **PTNA on Germany:** on a route extract of the Geofabrik Germany PBF (4.9 GB), the Linux out-of-memory killer stopped PTNA at about 29 GB.
-- **Germany for the other tools:** not run. osmptparser alone took 134 to 145 s over three runs with 8.3 GB peak memory for 59,768 routes.
+- **No pt_assistant result for Argentina.** It was stopped after 25 minutes without a result.
 
 ## Commands
 
@@ -212,7 +190,7 @@ osmium extract -b $BBOX -s smart -S types=any argentina-latest.osm.pbf -o $C.pbf
 # osmptparser
 osmptparser $C.pbf -p > $C.json
 
-# Route extract for PTNA, JOSM validator and pt_assistant
+# Route extract for the wasm build, PTNA, JOSM validator and pt_assistant
 osmium tags-filter $C.pbf r/route=bus,tram,train,subway,light_rail,monorail,trolleybus r/route_master -o $C-pt.osm
 
 # PTNA
@@ -233,95 +211,9 @@ docker compose run --rm backend ./osmose_run.py --country=$C --skip-upload --no-
 
 For Osmose, each dataset was added to `osmose_config.py` as a country with projection EPSG:32720.
 
-## Raw runs
-
-The wasm rows are the second and third `ptv2` calls of each of the three browser pages.
-
-| Dataset | Tool | Run | Wall s | CPU s (user + sys) | Peak RSS MB |
-|---|---:|---:|---:|---:|---:|
-| La Plata | osmptparser v5 | 1 | 0.10 | 0.43 | 36 |
-| La Plata | osmptparser v5 | 2 | 0.10 | 0.45 | 36 |
-| La Plata | osmptparser v5 | 3 | 0.09 | 0.43 | 36 |
-| La Plata | osmptparser v5, wasm in Chrome | 1 | 0.44 | n/a | n/a |
-| La Plata | osmptparser v5, wasm in Chrome | 2 | 0.44 | n/a | n/a |
-| La Plata | osmptparser v5, wasm in Chrome | 3 | 0.45 | n/a | n/a |
-| La Plata | osmptparser v5, wasm in Chrome | 4 | 0.45 | n/a | n/a |
-| La Plata | osmptparser v5, wasm in Chrome | 5 | 0.46 | n/a | n/a |
-| La Plata | osmptparser v5, wasm in Chrome | 6 | 0.47 | n/a | n/a |
-| La Plata | JOSM validator | 1 | 2.10 | 8.09 | 335 |
-| La Plata | JOSM validator | 2 | 2.09 | 8.20 | 340 |
-| La Plata | JOSM validator | 3 | 2.23 | 8.75 | 347 |
-| La Plata | PTNA | 1 | 3.99 | 3.99 | 143 |
-| La Plata | PTNA | 2 | 3.91 | 3.91 | 142 |
-| La Plata | PTNA | 3 | 3.96 | 3.96 | 143 |
-| La Plata | pt_assistant | 1 | 8.71 | 17.2 | 508 |
-| La Plata | pt_assistant | 2 | 7.61 | 14.8 | 445 |
-| La Plata | pt_assistant | 3 | 7.40 | 13.9 | 522 |
-| La Plata | Osmose | 1 | 30.0 | n/a | n/a |
-| La Plata | Osmose | 2 | 29.9 | n/a | n/a |
-| La Plata | Osmose | 3 | 30.2 | n/a | n/a |
-| Rosario | osmptparser v5 | 1 | 0.12 | 0.58 | 51 |
-| Rosario | osmptparser v5 | 2 | 0.11 | 0.50 | 52 |
-| Rosario | osmptparser v5 | 3 | 0.10 | 0.47 | 52 |
-| Rosario | osmptparser v5, wasm in Chrome | 1 | 0.63 | n/a | n/a |
-| Rosario | osmptparser v5, wasm in Chrome | 2 | 0.62 | n/a | n/a |
-| Rosario | osmptparser v5, wasm in Chrome | 3 | 0.64 | n/a | n/a |
-| Rosario | osmptparser v5, wasm in Chrome | 4 | 0.62 | n/a | n/a |
-| Rosario | osmptparser v5, wasm in Chrome | 5 | 0.63 | n/a | n/a |
-| Rosario | osmptparser v5, wasm in Chrome | 6 | 0.63 | n/a | n/a |
-| Rosario | JOSM validator | 1 | 2.24 | 8.35 | 356 |
-| Rosario | JOSM validator | 2 | 2.11 | 7.90 | 355 |
-| Rosario | JOSM validator | 3 | 2.20 | 8.24 | 354 |
-| Rosario | PTNA | 1 | 5.23 | 5.22 | 160 |
-| Rosario | PTNA | 2 | 5.08 | 5.08 | 159 |
-| Rosario | PTNA | 3 | 5.23 | 5.23 | 159 |
-| Rosario | pt_assistant | 1 | 6.11 | 13.5 | 409 |
-| Rosario | pt_assistant | 2 | 6.93 | 14.6 | 445 |
-| Rosario | pt_assistant | 3 | 7.64 | 15.8 | 446 |
-| Rosario | Osmose | 1 | 71.9 | n/a | n/a |
-| Rosario | Osmose | 2 | 72.7 | n/a | n/a |
-| Rosario | Osmose | 3 | 68.7 | n/a | n/a |
-| Córdoba | osmptparser v5 | 1 | 0.24 | 1.22 | 88 |
-| Córdoba | osmptparser v5 | 2 | 0.23 | 1.14 | 87 |
-| Córdoba | osmptparser v5 | 3 | 0.24 | 1.17 | 87 |
-| Córdoba | osmptparser v5, wasm in Chrome | 1 | 2.38 | n/a | n/a |
-| Córdoba | osmptparser v5, wasm in Chrome | 2 | 2.37 | n/a | n/a |
-| Córdoba | osmptparser v5, wasm in Chrome | 3 | 2.66 | n/a | n/a |
-| Córdoba | osmptparser v5, wasm in Chrome | 4 | 2.38 | n/a | n/a |
-| Córdoba | osmptparser v5, wasm in Chrome | 5 | 2.45 | n/a | n/a |
-| Córdoba | osmptparser v5, wasm in Chrome | 6 | 2.58 | n/a | n/a |
-| Córdoba | JOSM validator | 1 | 2.64 | 9.30 | 581 |
-| Córdoba | JOSM validator | 2 | 2.66 | 9.29 | 578 |
-| Córdoba | JOSM validator | 3 | 2.71 | 9.66 | 573 |
-| Córdoba | PTNA | 1 | 13.6 | 13.6 | 344 |
-| Córdoba | PTNA | 2 | 13.1 | 13.1 | 339 |
-| Córdoba | PTNA | 3 | 12.9 | 12.8 | 339 |
-| Córdoba | pt_assistant | 1 | 61.6 | 71.2 | 602 |
-| Córdoba | pt_assistant | 2 | 71.0 | 80.7 | 599 |
-| Córdoba | pt_assistant | 3 | 78.8 | 88.8 | 625 |
-| Córdoba | Osmose | 1 | 510 | n/a | n/a |
-| Córdoba | Osmose | 2 | 486 | n/a | n/a |
-| Córdoba | Osmose | 3 | 497 | n/a | n/a |
-| Argentina | osmptparser v5 | 1 | 3.70 | 20.9 | 530 |
-| Argentina | osmptparser v5 | 2 | 2.83 | 16.7 | 544 |
-| Argentina | osmptparser v5 | 3 | 2.86 | 16.7 | 545 |
-| Argentina | osmptparser v5, wasm in Chrome | 1 | 14.3 | n/a | n/a |
-| Argentina | osmptparser v5, wasm in Chrome | 2 | 13.8 | n/a | n/a |
-| Argentina | osmptparser v5, wasm in Chrome | 3 | 14.5 | n/a | n/a |
-| Argentina | osmptparser v5, wasm in Chrome | 4 | 14.7 | n/a | n/a |
-| Argentina | osmptparser v5, wasm in Chrome | 5 | 14.3 | n/a | n/a |
-| Argentina | osmptparser v5, wasm in Chrome | 6 | 14.2 | n/a | n/a |
-| Argentina | JOSM validator | 1 | 9.57 | 22.4 | 1,400 |
-| Argentina | JOSM validator | 2 | 12.8 | 33.5 | 1,406 |
-| Argentina | JOSM validator | 3 | 10.4 | 25.1 | 1,400 |
-| Argentina | PTNA | 1 | 93.3 | 93.3 | 2,280 |
-| Argentina | PTNA | 2 | 96.5 | 96.5 | 2,245 |
-| Argentina | PTNA | 3 | 103 | 103 | 2,245 |
-| Argentina | Osmose | 1 | 1,830 | n/a | n/a |
-
 ## Comparison of checks
 
-This section is not a result of the benchmark runs. It is a static comparison of the rules of each tool, made by reading the source of the versions in [Tools](#tools): which checks each tool has, and how many of them osmptparser also has. It includes checks that never fired on the benchmark datasets.
+This section is not a result of the benchmark runs. It is a static comparison of the rules of each tool, made by reading the source of the versions in [Tools](#tools): which checks each tool has, and how many of them osmptparser also has.
 
 A check of a tool is one message type in its source: a PTNA message key, an Osmose class, or a JOSM or pt_assistant error code.
 
@@ -419,7 +311,7 @@ Most of the PTNA custom checks that osmptparser lacks are not about one route: t
 | ≈ | 7: The stop_position is not part of a way | `stops_on_ways`; when the stop is a member of the route |
 | ≈ | 10: Stop position without platform nor bus stop | `stop_platform_pairs`, `stop_platform_pairs_near`; within a route; Osmose looks for any platform near any stop position of the database, member of a route or not |
 | ≈ | 11: The stops may not be in the right order | `platforms_order`; less strict than Osmose on purpose: Osmose projects each platform on the nearest point of the whole route, so it flags platforms of routes that drive a street out and back; osmptparser reports a platform only when it is wrong on every pass |
-| ❌ | 3: Non route relation member in route_master relation | not added: a check of the route_master relation itself; osmptparser reports per route. All 123 are one relation in Córdoba |
+| ❌ | 3: Non route relation member in route_master relation | not added: a check of the route_master relation itself; osmptparser reports per route |
 
 #### Osmose: custom checks (6/6 (100%) implemented)
 
@@ -549,14 +441,14 @@ Most of the PTNA custom checks that osmptparser lacks are not about one route: t
 | ≈ | `ptv2.roundtrip_yes_near` | `roundtrip`; same rule (same first and last stop); PTNA also measures how far apart the two ends are |
 | ❌ | `note.tag_value` | not added: generic tag syntax (colour, dates, separators, URLs), not about PTv2; a tag linter does this |
 | ❌ | `note.tag_url` | not added: generic tag syntax (colour, dates, separators, URLs), not about PTv2; a tag linter does this |
-| ❌ | `access.platform` | not added: access tags of platforms, 0 findings; a pedestrian rule, not a route rule |
-| ❌ | `access.platform_foot` | not added: access tags of platforms, 0 findings; a pedestrian rule, not a route rule |
-| ❌ | `access.platform_school_bus` | not added: access tags of platforms, 0 findings; a pedestrian rule, not a route rule |
-| ❌ | `access.way_busway` | not added: tagging advice for `busway`, `:lanes` and school buses; no finding on the three cities and no rule in the PTv2 proposal |
-| ❌ | `access.way_psv_included` | not added: tagging advice for `busway`, `:lanes` and school buses; no finding on the three cities and no rule in the PTv2 proposal |
-| ❌ | `access.way_school` | not added: tagging advice for `busway`, `:lanes` and school buses; no finding on the three cities and no rule in the PTv2 proposal |
-| ❌ | `access.way_suspicious_lanes` | not added: tagging advice for `busway`, `:lanes` and school buses; no finding on the three cities and no rule in the PTv2 proposal |
-| ❌ | `access.way_suspicious_psv` | not added: tagging advice for `busway`, `:lanes` and school buses; no finding on the three cities and no rule in the PTv2 proposal |
+| ❌ | `access.platform` | not added: access tags of platforms; a pedestrian rule, not a route rule |
+| ❌ | `access.platform_foot` | not added: access tags of platforms; a pedestrian rule, not a route rule |
+| ❌ | `access.platform_school_bus` | not added: access tags of platforms; a pedestrian rule, not a route rule |
+| ❌ | `access.way_busway` | not added: tagging advice for `busway`, `:lanes` and school buses; no rule in the PTv2 proposal |
+| ❌ | `access.way_psv_included` | not added: tagging advice for `busway`, `:lanes` and school buses; no rule in the PTv2 proposal |
+| ❌ | `access.way_school` | not added: tagging advice for `busway`, `:lanes` and school buses; no rule in the PTv2 proposal |
+| ❌ | `access.way_suspicious_lanes` | not added: tagging advice for `busway`, `:lanes` and school buses; no rule in the PTv2 proposal |
+| ❌ | `access.way_suspicious_psv` | not added: tagging advice for `busway`, `:lanes` and school buses; no rule in the PTv2 proposal |
 | ❌ | `colour.missing_hash` | not added: generic tag syntax (colour, dates, separators, URLs), not about PTv2; a tag linter does this |
 | ❌ | `colour.unknown_value` | not added: generic tag syntax (colour, dates, separators, URLs), not about PTv2; a tag linter does this |
 | ❌ | `data.insufficient_nodes` | not applicable: PTNA reports members missing from its download; osmptparser reads the file it is given and skips the checks that need missing ways |
@@ -582,7 +474,7 @@ Most of the PTNA custom checks that osmptparser lacks are not about one route: t
 | ❌ | `operator.irrelevant_value` | not added: generic tag syntax (colour, dates, separators, URLs), not about PTv2; a tag linter does this |
 | ❌ | `ptv2.motorway_link_no_motorway` | not added: PTNA asks for roundabouts to be split at the entry and exit and for a motorway after a motorway_link; the wiki accepts a whole roundabout as a member, and `ways_sorted` already reports a roundabout that does not connect |
 | ❌ | `ptv2.roundabout_twice` | not added: PTNA asks for roundabouts to be split at the entry and exit and for a motorway after a motorway_link; the wiki accepts a whole roundabout as a member, and `ways_sorted` already reports a roundabout that does not connect |
-| ❌ | `ptv2.tag_undefined_for_route` | not added: `roundtrip`/`interval` style tags PTNA considers undefined; 0 findings |
+| ❌ | `ptv2.tag_undefined_for_route` | not added: `roundtrip`/`interval` style tags PTNA considers undefined |
 | ❌ | `ptv2.way_into_roundabout` | not added: PTNA asks for roundabouts to be split at the entry and exit and for a motorway after a motorway_link; the wiki accepts a whole roundabout as a member, and `ways_sorted` already reports a roundabout that does not connect |
 | ❌ | `route.in_multiple_masters` | not added: needs more than the route: the other routes of the file |
 | ❌ | `route.multiple_no_master` | out of scope: needs a list of the expected routes (PTNA CSV or GTFS) |
