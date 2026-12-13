@@ -2,14 +2,14 @@
 
 PTv2 checker, converter report and options. Breaking release.
 
+ - Changed **(breaking)**: `Parser::new_ptv2(pbf, cpus, &options)` takes the options; `Parser::get_public_transports()` lost its `gap` argument (`convert.workarounds.join_gaps.max_gap_m`).
+ - Changed **(breaking)**: `PublicTransport::parse_status` and `properties.parse_status` of its GeoJSON are removed; `properties.checker` and `properties.converter` replace them. Converter checks keep the v4 `code`: 0 is every check `ok`, 103 is `sorted` and `gaps_joined` both `warning`. Routes whose loops were spliced or spurs driven back (`Sorted` before) now say so in `loops_spliced` and `spurs_driven_back`.
+ - Changed **(breaking)**: CLI `--gap` only applies to areas; with `--filter-ptv2` it is an error that points to `--config`.
  - Added: `PublicTransport::checker`, a report of 27 checks of the relation against Public Transport v2 (tags, members, stops, ways), independent of the converter. See the README for every check.
  - Added: `PublicTransport::converter`, a report of the workarounds needed to build the linestring: `sorted`, `gaps_joined`, `way_removed`, `group_removed`, `duplicates_removed`, `loops_spliced`, `spurs_driven_back` and `broken`.
  - Added: `Options` (`Default`, `Options::from_json`, `serde::Deserialize`): the `route=*` `modes` loaded, the checks that run and their thresholds, and the workarounds the converter may use and their thresholds. `{}` gives the same geometry as v4.3.1 with a gap of 150 m.
  - Added: CLI `--config <file.json>` with the options of `--filter-ptv2`.
  - Added: `Relation::members` (every member in its order, relation members included), `Relation::in_route_master`, `Relation::convert` and `Relation::itinerary_ways`; `Member`, `Report`, `Check`, `Issue`, `Element`, `Status`, `Severity` and `OsmType` exported at the crate root.
- - Changed (breaking): `Parser::new_ptv2(pbf, cpus, &options)` takes the options; `Parser::get_public_transports()` lost its `gap` argument (`convert.workarounds.join_gaps.max_gap_m`).
- - Changed (breaking): `PublicTransport::parse_status` and `properties.parse_status` of its GeoJSON are removed; `properties.checker` and `properties.converter` replace them. Converter checks keep the v4 `code`: 0 is every check `ok`, 103 is `sorted` and `gaps_joined` both `warning`. Routes whose loops were spliced or spurs driven back (`Sorted` before) now say so in `loops_spliced` and `spurs_driven_back`.
- - Changed (breaking): CLI `--gap` only applies to areas; with `--filter-ptv2` it is an error that points to `--config`.
  - Changed: the route feature has `"geometry": null` when `convert` is `false`.
  - Unchanged: areas (`get_areas`, `Area`, `ParseStatus`, `--gap` with `--filter`).
  - Added: OSM JSON and OSM XML input next to OSM PBF. `Parser::new`, `Parser::new_ptv2`, `Parser::new_aa` and the CLI detect the format of the file from its content; `Parser::new_from_str` and `Parser::new_ptv2_from_str` read JSON or XML text. The three formats give the same output.
