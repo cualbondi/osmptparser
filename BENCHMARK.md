@@ -4,13 +4,12 @@ This page compares the time and memory that osmptparser v5 (the native build and
 
 | Compared with | osmptparser is faster by | osmptparser uses this share of its memory | osmptparser implements this share of its PTv2 checks |
 |---|---:|---:|---:|
-| osmptparser v5, wasm in Chrome | 5.4× | 34% | 18/18 (100%) |
 | JOSM validator | 9.7× | 27% | 8/8 (100%) |
 | PTNA | 42× | 25% | 54/60 (90%) |
 | pt_assistant | 87× | 11% | 8/9 (89%) |
 | Osmose | 488× | not measured | 5/6 (83%) |
 
-The speed column divides the average [routes per second](#routes-per-second) of the native osmptparser build by the average of the other tool. The memory column divides the average [peak memory](#peak-memory) of the native build by the average of the other tool. Both averages are over the four datasets, or over the three cities for pt_assistant, which has no Argentina result. The last column is not measured: it comes from the [comparison of checks](#compatibility), a reading of the source of each tool. The wasm build is the same code as the native build, so it has the same checks.
+The speed column divides the average [routes per second](#routes-per-second) of the native osmptparser build by the average of the other tool. The memory column divides the average [peak memory](#peak-memory) of the native build by the average of the other tool. Both averages are over the four datasets, or over the three cities for pt_assistant, which has no Argentina result. The last column is not measured: it comes from the [comparison of checks](#compatibility), a reading of the source of each tool.
 
 On these datasets osmptparser is the fastest of the five tools. The tools do not run the same checks and do not read the same input, so read [What the numbers do not show](#what-the-numbers-do-not-show) before you quote a ratio.
 
