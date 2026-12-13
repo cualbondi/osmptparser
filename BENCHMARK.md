@@ -2,7 +2,15 @@
 
 This page compares the time and memory that osmptparser v5 (the native build and the WebAssembly build) and four other OpenStreetMap public transport checkers need to check every route in the same data, and the number of findings they report. A separate section, [Comparison of checks](#comparison-of-checks), compares the rules of the tools.
 
-![Wall time to check every public transport route, per tool and dataset](docs/benchmark/benchmark.svg)
+| Compared with | osmptparser is faster by | osmptparser uses this share of its memory |
+|---|---:|---:|
+| osmptparser v5, wasm in Chrome | 5.4× | 34% |
+| JOSM validator | 9.7× | 27% |
+| PTNA | 42× | 25% |
+| pt_assistant | 87× | 11% |
+| Osmose | 488× | not measured |
+
+The speed column divides the average [routes per second](#routes-per-second) of the native osmptparser build by the average of the other tool. The memory column divides the average [peak memory](#peak-memory) of the native build by the average of the other tool. Both averages are over the four datasets, or over the three cities for pt_assistant, which has no Argentina result.
 
 On these datasets osmptparser is the fastest of the five tools. The tools do not run the same checks and do not read the same input, so read [What the numbers do not show](#what-the-numbers-do-not-show) before you quote a ratio.
 
@@ -48,6 +56,8 @@ Bounding boxes (west, south, east, north): La Plata `-58.20,-35.05,-57.80,-34.80
 ### Wall time
 
 Seconds, median of three runs.
+
+![Wall time to check every public transport route, per tool and dataset](docs/benchmark/benchmark.svg)
 
 | Tool | La Plata | Rosario | Córdoba | Argentina |
 |---|---:|---:|---:|---:|
