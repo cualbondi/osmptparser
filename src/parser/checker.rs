@@ -5,20 +5,22 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::{json, Map, Value};
 
 use super::converter::meters;
-use super::options::CheckOptions;
+use super::options::{CheckOptions, DrivingSide};
 use super::relation::{
     dist_haversine, is_itinerary_role, Member, Node, Relation, Way, RAIL_ROUTES,
 };
 use super::report::{bbox, Check, Element, Issue, OsmType, Report, Severity};
 
 /// ids of the checks and their group, in the order they are reported
-pub const CHECKS: [(&str, &str); 27] = [
+pub const CHECKS: [(&str, &str); 36] = [
     ("required_tags", "tags"),
     ("recommended_tags", "tags"),
     ("route_master", "tags"),
     ("version_tag", "tags"),
     ("roundtrip", "tags"),
     ("from_to_names", "tags"),
+    ("route_master_tags", "tags"),
+    ("name_format", "tags"),
     ("member_roles", "members"),
     ("member_order", "members"),
     ("member_types", "members"),
@@ -35,11 +37,18 @@ pub const CHECKS: [(&str, &str); 27] = [
     ("route_ends_at_stops", "stops"),
     ("stops_near_route", "stops"),
     ("entry_exit_roles", "stops"),
+    ("platform_mode", "stops"),
+    ("ways_end_at_stops", "stops"),
+    ("ways_end_near_platforms", "stops"),
+    ("platforms_order", "stops"),
+    ("platforms_side", "stops"),
     ("ways_connected", "ways"),
     ("ways_sorted", "ways"),
     ("oneway_direction", "ways"),
     ("way_types", "ways"),
     ("way_access", "ways"),
+    ("way_suitable", "ways"),
+    ("way_barriers", "ways"),
 ];
 
 const ROLES: [&str; 8] = [
@@ -72,6 +81,42 @@ const PLATFORM_WAY_TAGS: [(&str, &str); 3] = [
     ("highway", "platform"),
     ("railway", "platform"),
 ];
+
+/// `route=*` of the routes that run on roads
+const ROAD_ROUTES: [&str; 5] = ["bus", "trolleybus", "coach", "share_taxi", "school_bus"];
+
+/// how far from the route a platform can be to be a platform of that part of the route
+const PLATFORM_NEAR_M: f64 = 50.0;
+
+const ARROWS: [&str; 4] = ["=>", "->", "→", "⇒"];
+
+/// `service=*` of the service roads a bus route is not expected on
+const MINOR_SERVICE: [&str; 5] = [
+    "driveway",
+    "parking_aisle",
+    "drive-through",
+    "alley",
+    "emergency_access",
+];
+
+/// `highway=*` of the ways that are not for vehicles
+const NO_VEHICLE_HIGHWAYS: [&str; 5] = ["footway", "cycleway", "path", "pedestrian", "steps"];
+
+/// `barrier=*` a vehicle can pass
+const OPEN_BARRIERS: [&str; 10] = [
+    "no",
+    "kerb",
+    "entrance",
+    "toll_booth",
+    "bus_trap",
+    "height_restrictor",
+    "cattle_grid",
+    "border_control",
+    "sally_port",
+    "coupure",
+];
+
+const ACCESS_OPEN: [&str; 5] = ["yes", "destination", "designated", "permissive", "official"];
 
 const HAS_WAYS_FAILED: &str = "has_ways failed";
 const HAS_STOPS_FAILED: &str = "has_stops failed";
@@ -131,6 +176,61 @@ fn segment_distance(p: &Node, a: &Node, b: &Node) -> f64 {
         0.0
     };
     (ax + t * dx).hypot(ay + t * dy)
+}
+
+/// the nearest point of the segment between the nodes `a` and `b` to the node `p`:
+/// meters to it, how far along the segment it is (0 to 1), and which side of the
+/// segment `p` is on (positive on its left, negative on its right)
+fn locate(p: &Node, a: &Node, b: &Node) -> (f64, f64, f64) {
+    let radius = 6_371_000_f64;
+    let scale = p.lat.to_radians().cos();
+    let local = |n: &Node| {
+        (
+            radius * (n.lon - p.lon).to_radians() * scale,
+            radius * (n.lat - p.lat).to_radians(),
+        )
+    };
+    let ((ax, ay), (bx, by)) = (local(a), local(b));
+    let (dx, dy) = (bx - ax, by - ay);
+    let length_sq = dx * dx + dy * dy;
+    let along = if length_sq > 0.0 {
+        (-(ax * dx + ay * dy) / length_sq).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let distance = (ax + along * dx).hypot(ay + along * dy);
+    (distance, along, dy * ax - dx * ay)
+}
+
+/// a name without what it has in parentheses
+fn plain(name: &str) -> String {
+    let mut plain = String::new();
+    let mut depth = 0;
+    for c in name.chars() {
+        match c {
+            '(' => depth += 1,
+            ')' if depth > 0 => depth -= 1,
+            _ if depth == 0 => plain.push(c),
+            _ => {}
+        }
+    }
+    plain.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// whether `part` is in `whole` as whole words
+fn part_of(part: &str, whole: &str) -> bool {
+    let edge = |c: Option<char>| c.is_none_or(|c| " /,-.".contains(c));
+    !part.is_empty()
+        && whole.match_indices(part).any(|(at, _)| {
+            edge(whole[..at].chars().next_back()) && edge(whole[at + part.len()..].chars().next())
+        })
+}
+
+/// whether two names of a place are the same, or one is a part of the other
+/// ("Terminal" and "Terminal (Platform 3)", "Centro" and "Rosario - Centro")
+fn names_match(a: &str, b: &str) -> bool {
+    let (a, b) = (plain(a), plain(b));
+    a == b || part_of(&a, &b) || part_of(&b, &a)
 }
 
 /// A route relation and what the checks look up in it
@@ -275,6 +375,15 @@ impl<'a> Route<'a> {
             "oneway_direction" => self.oneway_direction(),
             "way_types" => Ok(self.way_types()),
             "way_access" => Ok(self.way_access()),
+            "route_master_tags" => self.route_master_tags(),
+            "name_format" => self.name_format(),
+            "platform_mode" => Ok(self.platform_mode()),
+            "ways_end_at_stops" => self.ways_end_at_stops(),
+            "ways_end_near_platforms" => self.ways_end_near_platforms(),
+            "platforms_order" => self.platforms_order(),
+            "platforms_side" => self.platforms_side(),
+            "way_suitable" => Ok(self.way_suitable()),
+            "way_barriers" => Ok(self.way_barriers()),
             _ => unreachable!("unknown check {}", check),
         }
     }
@@ -1082,6 +1191,437 @@ impl<'a> Route<'a> {
             })
             .collect()
     }
+
+    // checks other tools have
+
+    fn route_master_tags(&self) -> Outcome {
+        let masters = &self.relation.route_masters;
+        if masters.is_empty() {
+            return Err("route_master failed".to_string());
+        }
+        let keys = [
+            ("route", "route_master"),
+            ("network", "network"),
+            ("operator", "operator"),
+            ("ref", "ref"),
+            ("colour", "colour"),
+        ];
+        let mut issues = Vec::new();
+        for master in masters {
+            for (key, master_key) in keys {
+                let value = tag(&self.relation.tags, key);
+                let master_value = tag(&master.tags, master_key);
+                if value.is_none() || master_value.is_none() || value == master_value {
+                    continue;
+                }
+                let (value, master_value) = (value.unwrap_or(""), master_value.unwrap_or(""));
+                issues.push(self.issue(
+                    "route_master_tags",
+                    Severity::Warning,
+                    format!(
+                        "{key} is \"{value}\" but route_master {} has {master_key}=\"{master_value}\"",
+                        master.id
+                    ),
+                    &[],
+                    json!({
+                        "key": key,
+                        "value": value,
+                        "route_master": master.id,
+                        "route_master_value": master_value,
+                    }),
+                ));
+            }
+        }
+        Ok(issues)
+    }
+
+    fn name_format(&self) -> Outcome {
+        let tags = &self.relation.tags;
+        let Some(name) = tag(tags, "name") else {
+            return Err("recommended_tags failed".to_string());
+        };
+        let issue = |reason: &str, message: String| {
+            self.issue(
+                "name_format",
+                Severity::Info,
+                message,
+                &[],
+                json!({ "reason": reason }),
+            )
+        };
+        let arrows = |text: &str| -> Vec<(usize, usize)> {
+            let found = ARROWS.iter().flat_map(|a| text.match_indices(a));
+            let mut found: Vec<(usize, usize)> = found.map(|(at, a)| (at, a.len())).collect();
+            found.sort_unstable();
+            found
+        };
+        let form = "name is not like \"<ref>: <from> => <to>\"".to_string();
+        if name.contains("<=>") || name.contains("==>") {
+            return Ok(vec![issue("form", form)]);
+        }
+        let first_arrow = arrows(name).first().map(|a| a.0);
+        let Some(colon) = first_arrow.and_then(|at| name[..at].rfind(':')) else {
+            return Ok(vec![issue("form", form)]);
+        };
+        let (prefix, itinerary) = (&name[..colon], &name[colon + 1..]);
+        let mut parts = Vec::new();
+        let mut from = 0;
+        for (at, length) in arrows(itinerary) {
+            parts.push(itinerary[from..at].trim());
+            from = at + length;
+        }
+        parts.push(itinerary[from..].trim());
+
+        let mut issues = Vec::new();
+        if let Some(reference) = tag(tags, "ref").filter(|r| !prefix.contains(r)) {
+            let message = format!("ref \"{reference}\" is not in the name before the colon");
+            issues.push(issue("ref", message));
+        }
+        let ends = [("from", parts[0]), ("to", parts[parts.len() - 1])];
+        for (key, part) in ends {
+            if let Some(value) = tag(tags, key).filter(|v| !names_match(v, part)) {
+                let message = format!("{key} is \"{value}\" but the name has \"{part}\"");
+                issues.push(issue(key, message));
+            }
+        }
+        let name_vias = &parts[1..parts.len() - 1];
+        let vias: Vec<&str> = match tag(tags, "via") {
+            Some(via) => via.split(';').map(str::trim).collect(),
+            None => Vec::new(),
+        };
+        let matched = name_vias.len() == vias.len()
+            && name_vias.iter().zip(&vias).all(|(a, b)| names_match(a, b));
+        if !matched {
+            let message = match (name_vias.is_empty(), vias.is_empty()) {
+                (false, true) => "the name has more than one arrow but via is not set",
+                (true, false) => "via is set but the name has only one arrow",
+                _ => "the parts of the name between its arrows are not the values of via",
+            };
+            issues.push(issue("via", message.to_string()));
+        }
+        Ok(issues)
+    }
+
+    fn platform_mode(&self) -> Vec<Issue> {
+        if !matches!(self.mode, "bus" | "coach" | "tram" | "share_taxi") {
+            return Vec::new();
+        }
+        let platforms = self.platforms.iter();
+        platforms
+            .filter(|m| {
+                self.tags(m).is_some_and(|tags| {
+                    tag(tags, "public_transport") == Some("platform")
+                        && tag(tags, self.mode) != Some("yes")
+                })
+            })
+            .map(|m| {
+                self.issue(
+                    "platform_mode",
+                    Severity::Info,
+                    format!("platform {} is not tagged {}=yes", m.id, self.mode),
+                    &[m],
+                    json!({ "key": self.mode }),
+                )
+            })
+            .collect()
+    }
+
+    /// the ways can be walked in member order as one line
+    fn needs_one_line(&self) -> Result<(), String> {
+        for (check, outcome) in [
+            ("ways_connected", self.ways_connected()),
+            ("ways_sorted", self.ways_sorted()),
+        ] {
+            if !outcome?.is_empty() {
+                return Err(format!("{check} failed"));
+            }
+        }
+        Ok(())
+    }
+
+    /// the nodes met walking the itinerary ways in member order
+    fn path(&self) -> Vec<&'a Node> {
+        let ways = self.ways.iter();
+        let nodes: FxHashMap<u64, &Node> = ways
+            .flat_map(|w| w.nodes.iter().map(|n| (n.id, n)))
+            .collect();
+        self.walk().iter().map(|id| nodes[id]).collect()
+    }
+
+    /// every time the `path` passes by the `node`: the index of the segment of the
+    /// path nearest to it, how far along that segment, and the side the node is on
+    /// (positive on the left)
+    fn passes(&self, path: &[&Node], node: &Node) -> Vec<(usize, f64, f64)> {
+        let mut passes = Vec::new();
+        let mut nearest: Option<(f64, (usize, f64, f64))> = None;
+        for (i, step) in path.windows(2).enumerate() {
+            let (distance, along, side) = locate(node, step[0], step[1]);
+            if distance > PLATFORM_NEAR_M {
+                passes.extend(nearest.take().map(|n| n.1));
+            } else if nearest.is_none_or(|n| distance < n.0) {
+                nearest = Some((distance, (i, along, side)));
+            }
+        }
+        passes.extend(nearest.map(|n| n.1));
+        passes
+    }
+
+    fn ways_end_at_stops(&self) -> Outcome {
+        let stops: Vec<&Member> = self
+            .stops
+            .iter()
+            .filter(|m| self.node(m).is_some())
+            .copied()
+            .collect();
+        if self.stops.is_empty() {
+            return Err(HAS_STOPS_FAILED.to_string());
+        }
+        self.needs_ways()?;
+        self.needs_one_line()?;
+        let walked = self.walk();
+        let mut ends = vec![("first", stops.first(), self.ways.first(), walked.first())];
+        if stops.len() > 1 {
+            ends.push(("last", stops.last(), self.ways.last(), walked.last()));
+        }
+        let mut issues = Vec::new();
+        for (end, stop, way, node) in ends {
+            let (Some(stop), Some(way), Some(node)) = (stop, way, node) else {
+                continue;
+            };
+            // route_ends_at_stops reports a stop that is not on the way
+            let on_way = way.nodes.iter().any(|n| n.id == stop.id);
+            let at_end = match self.ways.len() {
+                1 => links_at(way, stop.id),
+                _ => is_closed(way) || *node == stop.id,
+            };
+            if on_way && !at_end {
+                issues.push(self.issue(
+                    "ways_end_at_stops",
+                    Severity::Info,
+                    format!(
+                        "the {end} way {} goes on beyond the {end} stop {}",
+                        way.id, stop.id
+                    ),
+                    &[stop, &way_member(way)],
+                    json!({ "end": end }),
+                ));
+            }
+        }
+        Ok(issues)
+    }
+
+    fn ways_end_near_platforms(&self) -> Outcome {
+        if self.platforms.len() < 2 {
+            return Err(HAS_STOPS_FAILED.to_string());
+        }
+        self.needs_ways()?;
+        self.needs_one_line()?;
+        if self.ways.len() < 2 {
+            return Ok(Vec::new());
+        }
+        let max = self.options.ways_end_near_platforms_max_distance_m;
+        let path = self.path();
+        let platforms = &self.platforms;
+        let ends = [
+            ("first", platforms[0], self.ways[0], path[0]),
+            (
+                "last",
+                platforms[platforms.len() - 1],
+                self.ways[self.ways.len() - 1],
+                path[path.len() - 1],
+            ),
+        ];
+        let mut issues = Vec::new();
+        for (end, platform, way, node) in ends {
+            let nodes = self.nodes(platform).into_iter();
+            let distance = nodes
+                .map(|n| dist_haversine(n, node))
+                .min_by(f64::total_cmp);
+            let Some(distance) = distance.filter(|d| *d > max && !is_closed(way)) else {
+                continue;
+            };
+            issues.push(self.issue(
+                "ways_end_near_platforms",
+                Severity::Info,
+                format!(
+                    "the end of the {end} way {} is {:.0} m away from the {end} platform {}",
+                    way.id, distance, platform.id
+                ),
+                &[platform, &way_member(way)],
+                json!({ "end": end, "distance_m": meters(distance) }),
+            ));
+        }
+        Ok(issues)
+    }
+
+    fn platforms_order(&self) -> Outcome {
+        self.needs_ways()?;
+        self.needs_one_line()?;
+        let path = self.path();
+        let mut at = (0, 0.0);
+        let mut issues = Vec::new();
+        for platform in &self.platforms {
+            let Some(node) = self.node(platform) else {
+                continue;
+            };
+            let passes = self.passes(&path, node);
+            let mut ahead = passes.iter().map(|p| (p.0, p.1)).filter(|p| *p >= at);
+            match ahead.next() {
+                Some(position) => at = position,
+                None if passes.is_empty() => {}
+                None => issues.push(self.issue(
+                    "platforms_order",
+                    Severity::Warning,
+                    format!(
+                        "platform {} is passed before the platforms listed before it",
+                        platform.id
+                    ),
+                    &[platform],
+                    json!({}),
+                )),
+            }
+        }
+        Ok(issues)
+    }
+
+    fn platforms_side(&self) -> Outcome {
+        if !ROAD_ROUTES.contains(&self.mode) {
+            return Ok(Vec::new());
+        }
+        self.needs_ways()?;
+        self.needs_one_line()?;
+        let path = self.path();
+        let (expected, wrong) = match self.options.platforms_side_driving_side {
+            DrivingSide::Right => ("right", "left"),
+            DrivingSide::Left => ("left", "right"),
+        };
+        let is_wrong = |side: f64| match wrong {
+            "left" => side > 0.0,
+            _ => side < 0.0,
+        };
+        // the route can start and end on either side of its first and last platform
+        let between = self.platforms.len().saturating_sub(2);
+        let mut issues = Vec::new();
+        for platform in self.platforms.iter().skip(1).take(between) {
+            let Some(node) = self.node(platform) else {
+                continue;
+            };
+            let passes = self.passes(&path, node);
+            if !passes.is_empty() && passes.iter().all(|p| is_wrong(p.2)) {
+                issues.push(self.issue(
+                    "platforms_side",
+                    Severity::Info,
+                    format!(
+                        "platform {} is on the {wrong} of the route, vehicles stop on the {expected}",
+                        platform.id
+                    ),
+                    &[platform],
+                    json!({ "side": wrong }),
+                ));
+            }
+        }
+        Ok(issues)
+    }
+
+    fn way_suitable(&self) -> Vec<Issue> {
+        if !matches!(self.mode, "bus" | "trolleybus") {
+            return Vec::new();
+        }
+        let allows_buses = |way: &Way| {
+            let keys = [self.mode, "psv", "motor_vehicle", "vehicle", "access"];
+            let open = |key: &&str| tag(&way.tags, key).is_some_and(|v| ACCESS_OPEN.contains(&v));
+            keys.iter().any(open)
+        };
+        self.distinct_ways()
+            .iter()
+            .filter_map(|(way, member)| {
+                let highway = tag(&way.tags, "highway");
+                let service = tag(&way.tags, "service");
+                let vehicles = ["psv", "bus", "trolleybus", "coach", "share_taxi"];
+                let named = |key: &&&str| tag(&way.tags, key).is_some_and(|v| vehicles.contains(&v));
+                let access_key = ["access", "vehicle", "motor_vehicle"].iter().find(named);
+                let (reason, key, value) = match (highway, service, access_key) {
+                    (Some(highway), _, _)
+                        if NO_VEHICLE_HIGHWAYS.contains(&highway) && !allows_buses(way) =>
+                    {
+                        ("highway", "highway", highway)
+                    }
+                    (Some("service"), Some(service), _) if MINOR_SERVICE.contains(&service) => {
+                        ("service", "service", service)
+                    }
+                    (_, _, Some(key)) if !allows_buses(way) => {
+                        ("access_value", *key, tag(&way.tags, key)?)
+                    }
+                    _ => return None,
+                };
+                let message = match reason {
+                    "highway" => format!("way {} is {key}={value} and does not allow buses", way.id),
+                    "service" => format!("way {} is a service={value} road", way.id),
+                    _ => format!(
+                        "way {} has {key}={value}: a vehicle is not an access value, use {key}=no and {value}=yes",
+                        way.id
+                    ),
+                };
+                Some(self.issue(
+                    "way_suitable",
+                    Severity::Info,
+                    message,
+                    &[member],
+                    json!({ "reason": reason, "key": key, "value": value }),
+                ))
+            })
+            .collect()
+    }
+
+    fn way_barriers(&self) -> Vec<Issue> {
+        let keys = [
+            self.mode,
+            "psv",
+            "motorcar",
+            "motor_vehicle",
+            "vehicle",
+            "access",
+        ];
+        // the tag that closes the barrier, or the barrier itself; None when it is open
+        let closed_by = |node: &'a Node| -> Option<(&str, &'a str)> {
+            let barrier = tag(&node.tags, "barrier")?;
+            let access = keys.iter().find_map(|key| {
+                let value = tag(&node.tags, key)?;
+                let open = ACCESS_OPEN.contains(&value) || (*key == "psv" && value == "private");
+                let closed = matches!(value, "no" | "private");
+                (open || closed).then_some((*key, value, open))
+            });
+            match access {
+                Some((_, _, true)) => None,
+                Some((key, value, false)) => Some((key, value)),
+                None if OPEN_BARRIERS.contains(&barrier) => None,
+                None => Some(("barrier", barrier)),
+            }
+        };
+        let mut seen = FxHashSet::default();
+        let mut issues = Vec::new();
+        for (way, member) in self.distinct_ways() {
+            for node in way.nodes.iter().filter(|n| seen.insert(n.id)) {
+                let Some((key, value)) = closed_by(node) else {
+                    continue;
+                };
+                let barrier = tag(&node.tags, "barrier");
+                issues.push(self.issue(
+                    "way_barriers",
+                    Severity::Info,
+                    format!(
+                        "node {} of way {} is barrier={} and closed to the route by {key}={value}",
+                        node.id,
+                        way.id,
+                        barrier.unwrap_or("")
+                    ),
+                    &[&member],
+                    json!({ "node": node.id, "barrier": barrier, "key": key, "value": value }),
+                ));
+            }
+        }
+        issues
+    }
 }
 
 fn way_member(way: &Way) -> Member {
@@ -1114,7 +1654,7 @@ pub fn check(relation: &Relation, options: &CheckOptions) -> Report {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parser::relation::Tags;
+    use crate::parser::relation::{RouteMaster, Tags};
     use crate::parser::report::Status;
     use std::collections::HashMap;
     use std::sync::Arc;
@@ -1147,6 +1687,7 @@ mod tests {
         tags: Vec<(&'static str, &'static str)>,
         members: Vec<M>,
         in_route_master: bool,
+        route_masters: Vec<RouteMaster>,
     }
 
     fn stop(id: u64, lon: f64, name: &str) -> M {
@@ -1163,7 +1704,11 @@ mod tests {
 
     fn platform(id: u64, lon: f64, name: &str) -> M {
         M::Node(Node {
-            tags: tags(&[("public_transport", "platform"), ("name", name)]),
+            tags: tags(&[
+                ("public_transport", "platform"),
+                ("bus", "yes"),
+                ("name", name),
+            ]),
             role: "platform".to_string(),
             ..node(id, 0.0001, lon)
         })
@@ -1240,6 +1785,16 @@ mod tests {
                 way(2, &[12, 13]),
             ],
             in_route_master: true,
+            route_masters: vec![RouteMaster {
+                id: 2,
+                tags: tags(&[
+                    ("type", "route_master"),
+                    ("route_master", "bus"),
+                    ("ref", "1"),
+                    ("operator", "Operator"),
+                    ("network", "Network"),
+                ]),
+            }],
         }
     }
 
@@ -1280,6 +1835,7 @@ mod tests {
                 stops: Vec::new(),
                 members: Vec::new(),
                 in_route_master: self.in_route_master,
+                route_masters: self.route_masters.clone(),
             };
             for member in &self.members {
                 let (osm_type, id, role) = match member {
@@ -1909,5 +2465,227 @@ mod tests {
         // only on bus and trolleybus routes
         let report = route.tag("route", "tram").check();
         assert_eq!(status(&report, "way_access"), Status::Ok);
+    }
+
+    #[test]
+    fn route_master_tags() {
+        let mut route = good().tag("network", "Other");
+        let report = route.check();
+        let issue = fails(&report, "route_master_tags", Status::Warning, &[]);
+        assert_eq!(issue.data["key"], "network");
+        assert_eq!(issue.data["route_master"], 2);
+        assert_eq!(issue.data["route_master_value"], "Network");
+
+        // a tag that only one of the two has is not a difference
+        let report = good().tag("colour", "red").check();
+        assert_eq!(status(&report, "route_master_tags"), Status::Ok);
+
+        route.route_masters.clear();
+        let report = route.check();
+        let reason = skipped("route_master failed");
+        assert_eq!(status(&report, "route_master_tags"), reason);
+    }
+
+    #[test]
+    fn name_format() {
+        let reason = |route: Fixture| {
+            let report = route.check();
+            let issue = fails(&report, "name_format", Status::Info, &[]);
+            issue.data["reason"].as_str().unwrap().to_string()
+        };
+        assert_eq!(reason(good().tag("name", "Bus 1")), "form");
+        assert_eq!(reason(good().tag("name", "Bus 1: A <=> B")), "form");
+        assert_eq!(reason(good().tag("name", "Bus 2: A => B")), "ref");
+        assert_eq!(reason(good().tag("name", "Bus 1: C => B")), "from");
+        assert_eq!(reason(good().tag("name", "Bus 1: A => C")), "to");
+        assert_eq!(reason(good().tag("name", "Bus 1: A => C => B")), "via");
+        assert_eq!(reason(good().tag("via", "C")), "via");
+        let via = good().tag("name", "Bus 1: A => C => D => B");
+        assert_eq!(reason(via.tag("via", "C;E")), "via");
+
+        for (name, via) in [
+            ("Bus 1: A → C → D → B", Some("C;D")),
+            ("Bus 1: Town A (north) -> B", None),
+        ] {
+            let mut route = good().tag("name", name);
+            if let Some(via) = via {
+                route = route.tag("via", via);
+            }
+            assert_eq!(status(&route.check(), "name_format"), Status::Ok, "{name}");
+        }
+
+        let report = good().without_tag("name").check();
+        let reason = skipped("recommended_tags failed");
+        assert_eq!(status(&report, "name_format"), reason);
+    }
+
+    #[test]
+    fn platform_mode() {
+        let untagged = with_tags(platform(101, 0.0, "A"), &[("public_transport", "platform")]);
+        let report = good().set(1, untagged).check();
+        let issue = fails(&report, "platform_mode", Status::Info, &[("node", 101)]);
+        assert_eq!(issue.data["key"], "bus");
+
+        // only asked of the modes that have their own key on a platform
+        let untagged = with_tags(platform(101, 0.0, "A"), &[("public_transport", "platform")]);
+        let report = good().tag("route", "train").set(1, untagged).check();
+        assert_eq!(status(&report, "platform_mode"), Status::Ok);
+    }
+
+    #[test]
+    fn ways_end_at_stops() {
+        // way 1 starts one node before the first stop
+        let route = good().set(4, way(1, &[10, 11, 12]));
+        let report = route.check();
+        let expected = [("node", 11), ("way", 1)];
+        let issue = fails(&report, "ways_end_at_stops", Status::Info, &expected);
+        assert_eq!(issue.data["end"], "first");
+        assert_eq!(status(&report, "route_ends_at_stops"), Status::Ok);
+
+        // a stop that is not on the way is left to route_ends_at_stops
+        let report = good().set(4, way(1, &[10, 12])).check();
+        assert_eq!(status(&report, "ways_end_at_stops"), Status::Ok);
+
+        // a route that ends on a roundabout
+        let report = good().set(5, way(2, &[12, 13, 14, 12])).check();
+        assert_eq!(status(&report, "ways_end_at_stops"), Status::Ok);
+
+        let report = good().remove(5).remove(4).check();
+        let reason = skipped(HAS_WAYS_FAILED);
+        assert_eq!(status(&report, "ways_end_at_stops"), reason);
+    }
+
+    #[test]
+    fn ways_end_near_platforms() {
+        // the first platform is 111 m after the start of the first way
+        let route = good().set(1, platform(101, 0.001, "A"));
+        let report = route.check();
+        let expected = [("node", 101), ("way", 1)];
+        let issue = fails(&report, "ways_end_near_platforms", Status::Info, &expected);
+        assert_eq!(issue.data["end"], "first");
+        assert_eq!(issue.data["distance_m"], 111.7);
+
+        let options = CheckOptions {
+            ways_end_near_platforms_max_distance_m: 200.0,
+            ..CheckOptions::default()
+        };
+        let report = check(&route.relation(), &options);
+        assert_eq!(status(&report, "ways_end_near_platforms"), Status::Ok);
+
+        let report = good().remove(3).check();
+        let reason = skipped(HAS_STOPS_FAILED);
+        assert_eq!(status(&report, "ways_end_near_platforms"), reason);
+    }
+
+    #[test]
+    fn platforms_order() {
+        let route = good()
+            .set(1, platform(101, 0.002, "B"))
+            .set(3, platform(103, 0.0, "A"));
+        let report = route.check();
+        fails(
+            &report,
+            "platforms_order",
+            Status::Warning,
+            &[("node", 103)],
+        );
+
+        // a platform far from the route is left to stops_near_route
+        let far = M::Node(Node {
+            lat: 0.01,
+            ..node(103, 0.0, 0.0)
+        });
+        let report = good().set(3, with_role(far, "platform")).check();
+        assert_eq!(status(&report, "platforms_order"), Status::Ok);
+
+        // the route comes back along the same street: both orders are met
+        let back = good()
+            .set(1, platform(101, 0.002, "B"))
+            .set(3, platform(103, 0.0, "A"))
+            .push(way(3, &[13, 14]))
+            .push(way(4, &[14, 13]))
+            .push(way(5, &[13, 12]))
+            .push(way(6, &[12, 11]));
+        assert_eq!(status(&back.check(), "platforms_order"), Status::Ok);
+    }
+
+    #[test]
+    fn platforms_side() {
+        // the route goes east: a platform to the north is on its left
+        let route = good()
+            .set(3, platform(102, 0.001, "C"))
+            .push(platform(103, 0.002, "B"));
+        let route = Fixture {
+            members: {
+                let mut members = route.members.clone();
+                let last = members.pop().unwrap();
+                members.insert(4, last);
+                members
+            },
+            ..route
+        };
+        let report = route.check();
+        let issue = fails(&report, "platforms_side", Status::Info, &[("node", 102)]);
+        assert_eq!(issue.data["side"], "left");
+
+        let options = CheckOptions {
+            platforms_side_driving_side: DrivingSide::Left,
+            ..CheckOptions::default()
+        };
+        let report = check(&route.relation(), &options);
+        assert_eq!(status(&report, "platforms_side"), Status::Ok);
+
+        let report = route.tag("route", "tram").check();
+        assert_eq!(status(&report, "platforms_side"), Status::Ok);
+    }
+
+    #[test]
+    fn way_suitable() {
+        let data = |way_tags: &[(&str, &str)]| {
+            let report = good().set(4, way_tagged(1, &[11, 12], way_tags)).check();
+            let issue = fails(&report, "way_suitable", Status::Info, &[("way", 1)]);
+            issue.data.clone()
+        };
+        assert_eq!(data(&[("highway", "footway")])["reason"], "highway");
+        let service = data(&[("highway", "service"), ("service", "driveway")]);
+        assert_eq!(service["reason"], "service");
+        let access = data(&[("highway", "residential"), ("access", "bus")]);
+        assert_eq!(access["reason"], "access_value");
+        assert_eq!(access["key"], "access");
+
+        let ok = [("highway", "pedestrian"), ("bus", "yes")];
+        let report = good().set(4, way_tagged(1, &[11, 12], &ok)).check();
+        assert_eq!(status(&report, "way_suitable"), Status::Ok);
+    }
+
+    #[test]
+    fn way_barriers() {
+        let with_node = |node_tags: &[(&str, &str)]| {
+            let M::Way(mut way) = way(1, &[11, 12]) else {
+                unreachable!()
+            };
+            way.nodes[1].tags = tags(node_tags);
+            good().set(4, M::Way(way)).check()
+        };
+        let report = with_node(&[("barrier", "bollard")]);
+        let issue = fails(&report, "way_barriers", Status::Info, &[("way", 1)]);
+        assert_eq!(issue.data["node"], 12);
+        assert_eq!(issue.data["key"], "barrier");
+
+        let report = with_node(&[("barrier", "gate"), ("access", "no")]);
+        assert_eq!(issue_key(&report), "access");
+
+        for open in [
+            vec![("barrier", "bollard"), ("bus", "yes")],
+            vec![("barrier", "gate"), ("access", "no"), ("psv", "yes")],
+            vec![("barrier", "toll_booth")],
+        ] {
+            assert_eq!(status(&with_node(&open), "way_barriers"), Status::Ok);
+        }
+    }
+
+    fn issue_key(report: &Report) -> String {
+        let issue = issue(report, "way_barriers");
+        issue.data["key"].as_str().unwrap().to_string()
     }
 }

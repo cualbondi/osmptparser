@@ -147,7 +147,9 @@ For every public transport route two independent reports come next to the geomet
   "modes": ["bus", "tram", "train", "subway", "light_rail", "monorail", "trolleybus"],
   "check": {
     "stops_near_route": { "max_distance_m": 50 },
-    "stop_platform_pairs_near": { "max_distance_m": 50 }
+    "stop_platform_pairs_near": { "max_distance_m": 50 },
+    "ways_end_near_platforms": { "max_distance_m": 30 },
+    "platforms_side": { "driving_side": "right" }
   },
   "convert": {
     "workarounds": {
@@ -219,6 +221,8 @@ An *itinerary way* is a way member with no role or `hail_and_ride` (`forward` an
 | tags | `version_tag` | info | `public_transport:version=2` | `value` |
 | tags | `roundtrip` | info | `roundtrip=yes` if and only if the first and last stop are the same object. Skipped with fewer than 2 stops | `value` |
 | tags | `from_to_names` | info | `from` is the `name` of the first stop or platform, `to` of the last. Skipped without `from`/`to` or stop names | `key`, `value`, `stop_name` |
+| tags | `route_master_tags` | warning | `network`, `operator`, `ref` and `colour` are the same as on each route_master of the route, and `route` is its `route_master`; a tag only one of the two has is not compared. Skipped when the route is in no route_master | `key`, `value`, `route_master`, `route_master_value` |
+| tags | `name_format` | info | `name` is like `<ref>: <from> => <via> => <to>` (also `->`, `→`, `⇒`): `ref` is before the colon, the first and last parts are `from` and `to`, the parts between are the `;` separated values of `via`. Names are compared without what is in parentheses, and one may be a part of the other. Skipped without `name` | `reason`: `form`, `ref`, `from`, `to` or `via` |
 | members | `member_roles` | error | every role is empty, `hail_and_ride`, `stop`, `stop_entry_only`, `stop_exit_only`, `platform`, `platform_entry_only` or `platform_exit_only` | `role` |
 | members | `member_order` | error | all stops and platforms come before the first itinerary way | |
 | members | `member_types` | error | stops are nodes, itinerary members are ways, a relation is only allowed as a platform | `role`, `type` |
@@ -235,11 +239,18 @@ An *itinerary way* is a way member with no role or `hail_and_ride` (`forward` an
 | stops | `route_ends_at_stops` | warning | the first way contains the first stop_position and the last way the last one | `end`: `first` or `last` |
 | stops | `stops_near_route` | info | every stop and platform is within `max_distance_m` of the nearest itinerary way | `distance_m` |
 | stops | `entry_exit_roles` | info | the first stop is not `*_exit_only`, the last is not `*_entry_only` | `role` |
+| stops | `platform_mode` | info | on bus, coach, tram and share_taxi routes, a `public_transport=platform` has `<route>=yes` | `key` |
+| stops | `ways_end_at_stops` | info | the first way starts at the first stop_position and the last way ends at the last one: a way that goes on beyond the stop has to be split. A closed way is never reported, a stop that is not on the way is left to `route_ends_at_stops`. Skipped unless `ways_connected` and `ways_sorted` are ok | `end`: `first` or `last` |
+| stops | `ways_end_near_platforms` | info | with more than one way, the start of the first way is within `max_distance_m` of the first platform and the end of the last way of the last platform. Skipped with fewer than 2 platforms and unless `ways_connected` and `ways_sorted` are ok | `end`, `distance_m` |
+| stops | `platforms_order` | warning | walking the ways in member order, the platform nodes are passed (within 50 m) in member order. A platform farther away is left to `stops_near_route`. Skipped unless `ways_connected` and `ways_sorted` are ok | |
+| stops | `platforms_side` | info | on road routes, every platform node but the first and the last is on the `driving_side` of the route (`right` or `left`) at least one of the times the route passes within 50 m of it. Skipped unless `ways_connected` and `ways_sorted` are ok | `side` |
 | ways | `ways_connected` | error | the itinerary ways form one group connected through shared nodes; one issue per detached group | `distance_m` |
 | ways | `ways_sorted` | error | every pair of consecutive itinerary ways connects | `reason`: `not_adjacent` or `not_at_way_end` |
 | ways | `oneway_direction` | info | no way is travelled against its one-way direction (never for rail routes) | `oneway` |
 | ways | `way_types` | info | the way fits the mode (`highway`, `railway`, `route=ferry`, `aerialway`) and is not `construction` or `proposed` | `key`, `value` |
 | ways | `way_access` | info | on bus routes, a way closed by `access`, `vehicle` or `motor_vehicle` allows `bus` or `psv` | `key`, `value` |
+| ways | `way_suitable` | info | on bus and trolleybus routes: no `footway`, `cycleway`, `path`, `pedestrian` or `steps` way unless it allows buses, no `service=driveway`, `parking_aisle`, `drive-through`, `alley` or `emergency_access` road, and no vehicle as an access value (`access=bus`) | `reason`: `highway`, `service` or `access_value`; `key`, `value` |
+| ways | `way_barriers` | info | no node of a way is a `barrier` closed to the route: a barrier vehicles cannot pass (not `kerb`, `toll_booth`, `bus_trap`, `cattle_grid`...) or one with `access`, `vehicle`, `motor_vehicle`, `motorcar`, `psv` or `<route>` `no` or `private`, unless a more specific one of those tags opens it | `node`, `barrier`, `key`, `value` |
 
 The checks that need the ways are skipped when `has_ways` failed. A way listed more than once is not an issue.
 

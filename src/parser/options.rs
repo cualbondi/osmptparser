@@ -38,6 +38,17 @@ pub struct CheckOptions {
     pub stops_near_route_max_distance_m: f64,
     /// `stop_platform_pairs_near.max_distance_m`
     pub stop_platform_pairs_near_max_distance_m: f64,
+    /// `ways_end_near_platforms.max_distance_m`
+    pub ways_end_near_platforms_max_distance_m: f64,
+    /// `platforms_side.driving_side`
+    pub platforms_side_driving_side: DrivingSide,
+}
+
+/// The side of the road vehicles drive on
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DrivingSide {
+    Right,
+    Left,
 }
 
 /// Options of the converter
@@ -99,6 +110,8 @@ impl Default for CheckOptions {
             disabled: HashSet::new(),
             stops_near_route_max_distance_m: 50.0,
             stop_platform_pairs_near_max_distance_m: 50.0,
+            ways_end_near_platforms_max_distance_m: 30.0,
+            platforms_side_driving_side: DrivingSide::Right,
         }
     }
 }
@@ -210,6 +223,18 @@ impl Section {
         }
     }
 
+    fn driving_side(&mut self, key: &str) -> Result<DrivingSide, String> {
+        match self.keys.remove(key) {
+            None => Ok(DrivingSide::Right),
+            Some(Value::String(side)) if side == "right" => Ok(DrivingSide::Right),
+            Some(Value::String(side)) if side == "left" => Ok(DrivingSide::Left),
+            Some(_) => Err(format!(
+                "\"{}\" must be \"right\" or \"left\"",
+                self.key_path(key)
+            )),
+        }
+    }
+
     fn count(&mut self, key: &str, default: usize) -> Result<usize, String> {
         match self.keys.remove(key) {
             None => Ok(default),
@@ -286,6 +311,15 @@ fn check_options(mut check: Section) -> Result<CheckOptions, String> {
                     "max_distance_m",
                     options.stop_platform_pairs_near_max_distance_m,
                 )?
+            }
+            "ways_end_near_platforms" => {
+                options.ways_end_near_platforms_max_distance_m = section.number(
+                    "max_distance_m",
+                    options.ways_end_near_platforms_max_distance_m,
+                )?
+            }
+            "platforms_side" => {
+                options.platforms_side_driving_side = section.driving_side("driving_side")?
             }
             _ => {}
         }
@@ -371,7 +405,9 @@ mod tests {
             "modes": ["bus", "tram", "train", "subway", "light_rail", "monorail", "trolleybus"],
             "check": {
                 "stops_near_route": { "max_distance_m": 50 },
-                "stop_platform_pairs_near": { "max_distance_m": 50 }
+                "stop_platform_pairs_near": { "max_distance_m": 50 },
+                "ways_end_near_platforms": { "max_distance_m": 30 },
+                "platforms_side": { "driving_side": "right" }
             },
             "convert": {
                 "workarounds": {

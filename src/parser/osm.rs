@@ -9,9 +9,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::Value;
 
 use super::options::Options;
-use super::relation::Member;
+use super::relation::{Member, RouteMaster};
 use super::report::OsmType;
-use super::{NodeData, Parser, RelationData, WayData};
+use super::{NodeData, Parser, RelationData, RouteMasters, WayData};
 
 #[derive(Default)]
 struct Elements {
@@ -301,12 +301,18 @@ impl Parser {
         };
         let conditions = Self::parse_filters(&filters);
 
-        let mut route_master_members = FxHashSet::default();
+        let mut route_masters = RouteMasters::default();
         for relation in &relations {
             if relation.tags.get("type").map(String::as_str) == Some("route_master") {
                 let routes = relation.members.iter();
                 let routes = routes.filter(|m| m.osm_type == OsmType::Relation);
-                route_master_members.extend(routes.map(|m| m.id));
+                for route in routes {
+                    let masters = route_masters.entry(route.id).or_default();
+                    masters.push(RouteMaster {
+                        id: relation.id,
+                        tags: relation.tags.clone(),
+                    });
+                }
             }
         }
         relations.retain(|r| {
@@ -348,7 +354,7 @@ impl Parser {
             relations_ways,
             ways,
             nodes,
-            route_master_members,
+            route_masters,
             options: Options::default(),
             cpus,
         })
