@@ -68,28 +68,31 @@
 <line x1="70" x2="610" y1="392" y2="392" stroke="#57606a"/>
 <line x1="700" x2="880" y1="392.0" y2="392.0" stroke="#d0d7de" stroke-width="1"/>
 <text x="692" y="396.0" font-size="11" text-anchor="end" fill="#57606a">0</text>
-<line x1="700" x2="880" y1="321.0" y2="321.0" stroke="#d0d7de" stroke-width="1"/>
-<text x="692" y="325.0" font-size="11" text-anchor="end" fill="#57606a">100</text>
+<line x1="700" x2="880" y1="344.7" y2="344.7" stroke="#d0d7de" stroke-width="1"/>
+<text x="692" y="348.7" font-size="11" text-anchor="end" fill="#57606a">250</text>
+<line x1="700" x2="880" y1="297.3" y2="297.3" stroke="#d0d7de" stroke-width="1"/>
+<text x="692" y="301.3" font-size="11" text-anchor="end" fill="#57606a">500</text>
 <line x1="700" x2="880" y1="250.0" y2="250.0" stroke="#d0d7de" stroke-width="1"/>
-<text x="692" y="254.0" font-size="11" text-anchor="end" fill="#57606a">200</text>
-<line x1="700" x2="880" y1="179.0" y2="179.0" stroke="#d0d7de" stroke-width="1"/>
-<text x="692" y="183.0" font-size="11" text-anchor="end" fill="#57606a">300</text>
+<text x="692" y="254.0" font-size="11" text-anchor="end" fill="#57606a">750</text>
+<line x1="700" x2="880" y1="202.7" y2="202.7" stroke="#d0d7de" stroke-width="1"/>
+<text x="692" y="206.7" font-size="11" text-anchor="end" fill="#57606a">1,000</text>
+<line x1="700" x2="880" y1="155.3" y2="155.3" stroke="#d0d7de" stroke-width="1"/>
+<text x="692" y="159.3" font-size="11" text-anchor="end" fill="#57606a">1,250</text>
 <line x1="700" x2="880" y1="108.0" y2="108.0" stroke="#d0d7de" stroke-width="1"/>
-<text x="692" y="112.0" font-size="11" text-anchor="end" fill="#57606a">400</text>
-<rect x="712.0" y="90.0" width="23.0" height="302.0" fill="#0072B2"><title>osmptparser v5, Argentina: 1,422</title></rect>
-<polygon points="710.0,113 737.0,105 737.0,111 710.0,119" fill="#ffffff"/>
-<text x="723.5" y="86.0" font-size="9" text-anchor="middle" fill="#1f2328" font-weight="600">1,422</text>
-<rect x="738.0" y="190.0" width="23.0" height="202.0" fill="#56B4E9"><title>osmptparser v5, wasm in Chrome, Argentina: 284</title></rect>
-<text x="749.5" y="186.0" font-size="9" text-anchor="middle" fill="#1f2328">284</text>
-<rect x="764.0" y="114.3" width="23.0" height="277.7" fill="#E69F00"><title>JOSM validator, Argentina: 391</title></rect>
-<text x="775.5" y="110.3" font-size="9" text-anchor="middle" fill="#1f2328">391</text>
-<rect x="790.0" y="362.1" width="23.0" height="29.9" fill="#009E73"><title>PTNA, Argentina: 42</title></rect>
-<text x="801.5" y="358.1" font-size="9" text-anchor="middle" fill="#1f2328">42</text>
+<text x="692" y="112.0" font-size="11" text-anchor="end" fill="#57606a">1,500</text>
+<rect x="712.0" y="122.7" width="23.0" height="269.3" fill="#0072B2"><title>osmptparser v5, Argentina: 1,422</title></rect>
+<text x="723.5" y="118.7" font-size="9" text-anchor="middle" fill="#1f2328">1,422</text>
+<rect x="738.0" y="338.1" width="23.0" height="53.9" fill="#56B4E9"><title>osmptparser v5, wasm in Chrome, Argentina: 284</title></rect>
+<text x="749.5" y="334.1" font-size="9" text-anchor="middle" fill="#1f2328">284</text>
+<rect x="764.0" y="317.9" width="23.0" height="74.1" fill="#E69F00"><title>JOSM validator, Argentina: 391</title></rect>
+<text x="775.5" y="313.9" font-size="9" text-anchor="middle" fill="#1f2328">391</text>
+<rect x="790.0" y="384.0" width="23.0" height="8.0" fill="#009E73"><title>PTNA, Argentina: 42</title></rect>
+<text x="801.5" y="380.0" font-size="9" text-anchor="middle" fill="#1f2328">42</text>
 <text x="827.5" y="387" font-size="9" text-anchor="middle" fill="#57606a">n/a</text>
-<rect x="842.0" y="390.4" width="23.0" height="1.6" fill="#D55E00"><title>Osmose, Argentina: 2</title></rect>
-<text x="853.5" y="386.4" font-size="9" text-anchor="middle" fill="#1f2328">2</text>
+<rect x="842.0" y="391.6" width="23.0" height="0.4" fill="#D55E00"><title>Osmose, Argentina: 2</title></rect>
+<text x="853.5" y="387.6" font-size="9" text-anchor="middle" fill="#1f2328">2</text>
 <text x="790.0" y="410" font-size="13" font-weight="600" text-anchor="middle" fill="#1f2328">Argentina</text>
 <text x="790.0" y="426" font-size="11" text-anchor="middle" fill="#57606a">4,068 routes</text>
 <line x1="700" x2="880" y1="392" y2="392" stroke="#57606a"/>
-<text x="70" y="452" font-size="11" fill="#57606a">Linear scale. The cities and Argentina have separate scales. A bar with a break is taller than drawn.</text>
+<text x="70" y="452" font-size="11" fill="#57606a">Linear scale. The cities and Argentina have separate scales.</text>
 </svg>
