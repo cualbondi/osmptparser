@@ -296,7 +296,7 @@ impl Options {
 
 fn check_options(mut check: Section) -> Result<CheckOptions, String> {
     let mut options = CheckOptions::default();
-    for (id, _) in CHECKS {
+    for (id, _, _) in CHECKS {
         let Some(mut section) = check.section(id)? else {
             options.disabled.insert(id.to_string());
             continue;

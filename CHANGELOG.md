@@ -1,6 +1,8 @@
 ## Unreleased
 
- - Added: 9 checker checks taken from PTNA, Osmose and pt_assistant (36 in total): `route_master_tags`, `name_format`, `platform_mode`, `ways_end_at_stops`, `ways_end_near_platforms`, `platforms_order`, `platforms_side`, `way_suitable` and `way_barriers`. The results of the other checks and of the converter do not change. See the README for every check.
+ - Added: `category` on every checker check and issue (`Check::category`, `Issue::category`, and in the JSON): `ptv2` when the rule is in the PTv2 proposal, `custom` when it is not. `checker::CHECKS` has it as a third element.
+ - Changed **(breaking)**: four severities follow the category definitions of the README. `member_roles` and `member_order` are `warning` instead of `error` (the proposal says "should"), `platforms_off_ways` is `warning` instead of `error` (not in the proposal), `version_tag` is `warning` instead of `info`.
+ - Added: 9 checker checks taken from PTNA, Osmose and pt_assistant (36 in total): `route_master_tags`, `name_format`, `platform_mode`, `ways_end_at_stops`, `ways_end_near_platforms`, `platforms_order`, `platforms_side`, `way_suitable` and `way_barriers`. Apart from the severities above, the results of the other checks and of the converter do not change. See the README for every check.
  - Added: check options `ways_end_near_platforms.max_distance_m` (30) and `platforms_side.driving_side` (`right` or `left`); `DrivingSide` exported at the crate root.
  - Added: `Relation::route_masters` (id and tags of the `type=route_master` relations the route is a member of) and `RouteMaster`, exported at the crate root.
 

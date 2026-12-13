@@ -11,44 +11,45 @@ use super::relation::{
 };
 use super::report::{bbox, Check, Element, Issue, OsmType, Report, Severity};
 
-/// ids of the checks and their group, in the order they are reported
-pub const CHECKS: [(&str, &str); 36] = [
-    ("required_tags", "tags"),
-    ("recommended_tags", "tags"),
-    ("route_master", "tags"),
-    ("version_tag", "tags"),
-    ("roundtrip", "tags"),
-    ("from_to_names", "tags"),
-    ("route_master_tags", "tags"),
-    ("name_format", "tags"),
-    ("member_roles", "members"),
-    ("member_order", "members"),
-    ("member_types", "members"),
-    ("has_ways", "members"),
-    ("has_stops", "members"),
-    ("stop_platform_pairs", "members"),
-    ("stop_platform_pairs_near", "members"),
-    ("stop_tags", "stops"),
-    ("stop_mode", "stops"),
-    ("stops_on_ways", "stops"),
-    ("platforms_off_ways", "stops"),
-    ("ways_not_platforms", "stops"),
-    ("stops_order", "stops"),
-    ("route_ends_at_stops", "stops"),
-    ("stops_near_route", "stops"),
-    ("entry_exit_roles", "stops"),
-    ("platform_mode", "stops"),
-    ("ways_end_at_stops", "stops"),
-    ("ways_end_near_platforms", "stops"),
-    ("platforms_order", "stops"),
-    ("platforms_side", "stops"),
-    ("ways_connected", "ways"),
-    ("ways_sorted", "ways"),
-    ("oneway_direction", "ways"),
-    ("way_types", "ways"),
-    ("way_access", "ways"),
-    ("way_suitable", "ways"),
-    ("way_barriers", "ways"),
+/// ids of the checks, their group and their category, in the order they are reported.
+/// `ptv2`: the rule is in the PTv2 proposal. `custom`: it is not
+pub const CHECKS: [(&str, &str, &str); 36] = [
+    ("required_tags", "tags", "ptv2"),
+    ("recommended_tags", "tags", "ptv2"),
+    ("route_master", "tags", "ptv2"),
+    ("version_tag", "tags", "custom"),
+    ("roundtrip", "tags", "custom"),
+    ("from_to_names", "tags", "custom"),
+    ("route_master_tags", "tags", "custom"),
+    ("name_format", "tags", "ptv2"),
+    ("member_roles", "members", "ptv2"),
+    ("member_order", "members", "ptv2"),
+    ("member_types", "members", "ptv2"),
+    ("has_ways", "members", "ptv2"),
+    ("has_stops", "members", "ptv2"),
+    ("stop_platform_pairs", "members", "ptv2"),
+    ("stop_platform_pairs_near", "members", "custom"),
+    ("stop_tags", "stops", "ptv2"),
+    ("stop_mode", "stops", "ptv2"),
+    ("stops_on_ways", "stops", "ptv2"),
+    ("platforms_off_ways", "stops", "custom"),
+    ("ways_not_platforms", "stops", "ptv2"),
+    ("stops_order", "stops", "ptv2"),
+    ("route_ends_at_stops", "stops", "ptv2"),
+    ("stops_near_route", "stops", "custom"),
+    ("entry_exit_roles", "stops", "custom"),
+    ("platform_mode", "stops", "custom"),
+    ("ways_end_at_stops", "stops", "custom"),
+    ("ways_end_near_platforms", "stops", "custom"),
+    ("platforms_order", "stops", "ptv2"),
+    ("platforms_side", "stops", "custom"),
+    ("ways_connected", "ways", "custom"),
+    ("ways_sorted", "ways", "ptv2"),
+    ("oneway_direction", "ways", "custom"),
+    ("way_types", "ways", "custom"),
+    ("way_access", "ways", "custom"),
+    ("way_suitable", "ways", "custom"),
+    ("way_barriers", "ways", "custom"),
 ];
 
 const ROLES: [&str; 8] = [
@@ -331,6 +332,7 @@ impl<'a> Route<'a> {
         Issue {
             check,
             group: CHECKS.iter().find(|c| c.0 == check).map(|c| c.1),
+            category: CHECKS.iter().find(|c| c.0 == check).map(|c| c.2),
             severity,
             message,
             elements: members
@@ -455,7 +457,7 @@ impl<'a> Route<'a> {
         let value = tag(&self.relation.tags, "public_transport:version");
         vec![self.issue(
             "version_tag",
-            Severity::Info,
+            Severity::Warning,
             message,
             &[],
             json!({ "value": value }),
@@ -539,7 +541,7 @@ impl<'a> Route<'a> {
             .map(|m| {
                 self.issue(
                     "member_roles",
-                    Severity::Error,
+                    Severity::Warning,
                     format!("role \"{}\" is not a PTv2 role", m.role),
                     &[m],
                     json!({ "role": m.role }),
@@ -563,7 +565,7 @@ impl<'a> Route<'a> {
         }
         vec![self.issue(
             "member_order",
-            Severity::Error,
+            Severity::Warning,
             format!(
                 "{} stops or platforms are listed after the first way",
                 late.len()
@@ -789,7 +791,7 @@ impl<'a> Route<'a> {
                 let way = self.ways.iter().find(|w| w.nodes.contains(node))?;
                 Some(self.issue(
                     "platforms_off_ways",
-                    Severity::Error,
+                    Severity::Warning,
                     format!("platform {} is a node of way {} of the route", m.id, way.id),
                     &[m],
                     json!({ "way": way.id }),
@@ -1243,7 +1245,7 @@ impl<'a> Route<'a> {
         let issue = |reason: &str, message: String| {
             self.issue(
                 "name_format",
-                Severity::Info,
+                Severity::Warning,
                 message,
                 &[],
                 json!({ "reason": reason }),
@@ -1637,8 +1639,8 @@ fn way_member(way: &Way) -> Member {
 pub fn check(relation: &Relation, options: &CheckOptions) -> Report {
     let route = Route::new(relation, options);
     let mut report = Report::default();
-    for (id, group) in CHECKS {
-        let check = Check::new(id, Some(group), None);
+    for (id, group, category) in CHECKS {
+        let check = Check::new(id, Some(group), Some(category), None);
         if !options.is_enabled(id) {
             report.skip(check, "disabled");
             continue;
@@ -1903,8 +1905,9 @@ mod tests {
         assert_eq!(checks, expected);
         for check in &report.checks {
             assert_eq!(check.status, Status::Ok, "{}", check.check);
-            let group = CHECKS.iter().find(|c| c.0 == check.check).unwrap().1;
-            assert_eq!(check.group, Some(group));
+            let listed = CHECKS.iter().find(|c| c.0 == check.check).unwrap();
+            assert_eq!(check.group, Some(listed.1));
+            assert_eq!(check.category, Some(listed.2));
         }
         assert!(report.issues.is_empty());
     }
@@ -1925,6 +1928,7 @@ mod tests {
         let issue = fails(&report, "required_tags", Status::Error, &[]);
         assert_eq!(issue.data["key"], "route");
         assert_eq!(issue.group, Some("tags"));
+        assert_eq!(issue.category, Some("ptv2"));
         assert_eq!(issue.bbox, None);
 
         let report = good().tag("type", "multipolygon").check();
@@ -1968,11 +1972,11 @@ mod tests {
     #[test]
     fn version_tag() {
         let report = good().tag("public_transport:version", "1").check();
-        let issue = fails(&report, "version_tag", Status::Info, &[]);
+        let issue = fails(&report, "version_tag", Status::Warning, &[]);
         assert_eq!(issue.data["value"], "1");
 
         let report = good().without_tag("public_transport:version").check();
-        let issue = fails(&report, "version_tag", Status::Info, &[]);
+        let issue = fails(&report, "version_tag", Status::Warning, &[]);
         assert!(issue.data["value"].is_null());
     }
 
@@ -2030,7 +2034,7 @@ mod tests {
     fn member_roles() {
         for role in ["forward", "backward", "alternate", "stop_position"] {
             let report = good().set(4, with_role(way(1, &[11, 12]), role)).check();
-            let issue = fails(&report, "member_roles", Status::Error, &[("way", 1)]);
+            let issue = fails(&report, "member_roles", Status::Warning, &[("way", 1)]);
             assert_eq!(issue.data["role"], role);
             assert_eq!(issue.elements[0].role.as_deref(), Some(role));
             assert_eq!(issue.bbox, Some([0.0, 0.0, 0.001, 0.0]));
@@ -2049,7 +2053,7 @@ mod tests {
             .push(platform(103, 0.002, "B"));
         let report = route.check();
         let late = [("node", 13), ("node", 103)];
-        let issue = fails(&report, "member_order", Status::Error, &late);
+        let issue = fails(&report, "member_order", Status::Warning, &late);
         assert!(issue.data.is_empty());
     }
 
@@ -2246,7 +2250,7 @@ mod tests {
         let issue = fails(
             &report,
             "platforms_off_ways",
-            Status::Error,
+            Status::Warning,
             &[("node", 12)],
         );
         assert_eq!(issue.data["way"], 1);
@@ -2490,7 +2494,7 @@ mod tests {
     fn name_format() {
         let reason = |route: Fixture| {
             let report = route.check();
-            let issue = fails(&report, "name_format", Status::Info, &[]);
+            let issue = fails(&report, "name_format", Status::Warning, &[]);
             issue.data["reason"].as_str().unwrap().to_string()
         };
         assert_eq!(reason(good().tag("name", "Bus 1")), "form");
