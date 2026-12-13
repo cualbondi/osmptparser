@@ -149,6 +149,27 @@ osmptparser checker results per dataset:
 | Córdoba | 316 | 29 | 287 | 0 | 7,211 | 486 | 641 | 35 | 159 |
 | Argentina | 4,068 | 671 | 2,419 | 978 | 96,321 | 3,872 | 5,866 | 822 | 2,955 |
 
+## In the browser
+
+The WebAssembly build (`wasm-pack build --release --target web`) ran in headless Chrome 156 on the same OSM XML route extracts that PTNA and JOSM read. The page fetches the file, then calls `ptv2(text, "")` three times. The time is the `ptv2` call alone, measured with `performance.now()`: it excludes loading the module (about 10 ms), fetching the file, and `JSON.parse` of the result. Each dataset ran in three fresh browser profiles.
+
+For reference, the native CLI read the same XML file with 8 threads and with `--cpus 1`, timed from process start to exit. The browser build always uses one thread.
+
+![Wall time of the browser build against the native CLI on the same XML input](docs/benchmark/benchmark-browser.svg)
+
+| Dataset | Routes | XML MB | Native, 8 threads s | Native, 1 thread s | Chrome wasm, first call s | Chrome wasm, later calls s | `JSON.parse` s | Output MB | wasm memory MB | Native peak RSS MB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| La Plata | 274 | 7.6 | 0.18 | 0.35 | 0.63 | 0.45 | 0.04 | 6.2 | 73 | 77 |
+| Rosario | 160 | 12.2 | 0.27 | 0.44 | 0.79 | 0.63 | 0.03 | 6.8 | 97 | 126 |
+| Córdoba | 316 | 25.9 | 0.58 | 1.29 | 2.62 | 2.42 | 0.12 | 20.8 | 198 | 236 |
+| Argentina | 4,068 | 187.3 | 4.29 | 9.52 | 15.6 | 14.3 | 0.82 | 157.9 | 1,750 | 1,760 |
+
+- **First call:** the first `ptv2` call in a page, while Chrome is still optimizing the module. Median of three pages.
+- **Later calls:** the second and third calls. Median of six.
+- **wasm memory:** the size of the module's linear memory after the calls, which never shrinks. It does not include the input and output strings held by JavaScript.
+
+The browser build is about 1.5 to 2 times slower than the native build on one thread. A page that checks one edited route calls `ptv2` with a few hundred elements, not a city, so these are upper bounds for that use.
+
 ## What the numbers do not show
 
 - **Different checks.** Each tool has its own rule set. Osmose's analyser runs spatial SQL that the others do not, and PTNA is built to compare routes with a list of expected lines, which this benchmark did not give it.
