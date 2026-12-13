@@ -54,6 +54,7 @@ fn issue(
     Issue {
         check,
         group: None,
+        category: None,
         severity,
         message,
         elements: ways
@@ -140,7 +141,7 @@ pub(super) fn report(ways: &[&Way], line: &Line, workarounds: &Workarounds) -> R
             "spurs_driven_back" => workarounds.drive_back_spurs.is_some(),
             _ => true,
         };
-        let check = Check::new(id, None, code);
+        let check = Check::new(id, None, None, code);
         if !enabled {
             report.skip(check, "disabled");
             continue;

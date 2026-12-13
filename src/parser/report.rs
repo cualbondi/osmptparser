@@ -76,6 +76,8 @@ pub struct Check {
     pub check: &'static str,
     /// `tags`, `members`, `stops` or `ways` (checker only)
     pub group: Option<&'static str>,
+    /// `ptv2` when the rule is in the PTv2 proposal, `custom` when it is not (checker only)
+    pub category: Option<&'static str>,
     /// the v4 parse status code this check replaces, where there is one (converter only)
     pub code: Option<u64>,
     pub status: Status,
@@ -95,6 +97,7 @@ pub struct Element {
 pub struct Issue {
     pub check: &'static str,
     pub group: Option<&'static str>,
+    pub category: Option<&'static str>,
     pub severity: Severity,
     /// English, for humans. Not stable.
     pub message: String,
@@ -149,10 +152,16 @@ impl Report {
 }
 
 impl Check {
-    pub(crate) fn new(check: &'static str, group: Option<&'static str>, code: Option<u64>) -> Self {
+    pub(crate) fn new(
+        check: &'static str,
+        group: Option<&'static str>,
+        category: Option<&'static str>,
+        code: Option<u64>,
+    ) -> Self {
         Check {
             check,
             group,
+            category,
             code,
             status: Status::Ok,
         }
@@ -163,6 +172,9 @@ impl Check {
         json.insert("check".to_string(), json!(self.check));
         if let Some(group) = self.group {
             json.insert("group".to_string(), json!(group));
+        }
+        if let Some(category) = self.category {
+            json.insert("category".to_string(), json!(category));
         }
         if let Some(code) = self.code {
             json.insert("code".to_string(), json!(code));
@@ -193,6 +205,9 @@ impl Issue {
         json.insert("check".to_string(), json!(self.check));
         if let Some(group) = self.group {
             json.insert("group".to_string(), json!(group));
+        }
+        if let Some(category) = self.category {
+            json.insert("category".to_string(), json!(category));
         }
         json.insert("severity".to_string(), json!(self.severity.as_str()));
         json.insert("message".to_string(), json!(self.message));

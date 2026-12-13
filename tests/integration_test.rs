@@ -360,7 +360,7 @@ fn checker_reports_every_check_in_order() {
     assert_eq!(ids, expected);
     assert_eq!(status(checker, "route_master"), Status::Ok);
     assert_eq!(status(checker, "ways_sorted"), Status::Ok);
-    assert_eq!(status(checker, "version_tag"), Status::Info);
+    assert_eq!(status(checker, "version_tag"), Status::Warning);
     // a stop position and two platforms
     assert_eq!(status(checker, "has_stops"), Status::Ok);
 
@@ -541,7 +541,7 @@ fn check_and_convert_can_be_switched_off() {
     assert!(!properties.contains_key("parse_status"));
     assert_eq!(
         properties["checker"]["checks"].as_array().unwrap().len(),
-        27
+        36
     );
     assert_eq!(
         properties["converter"]["checks"].as_array().unwrap().len(),
@@ -549,7 +549,9 @@ fn check_and_convert_can_be_switched_off() {
     );
     assert_eq!(json["features"][0]["geometry"]["type"], "LineString");
     let issue = &properties["checker"]["issues"][0];
-    for key in ["check", "group", "severity", "message", "elements", "data"] {
+    for key in [
+        "check", "group", "category", "severity", "message", "elements", "data",
+    ] {
         assert!(issue.get(key).is_some(), "{}", key);
     }
 

@@ -56,6 +56,15 @@ pub struct Relation {
     pub members: Vec<Member>,
     /// whether the relation is a member of a `type=route_master` relation of the file
     pub in_route_master: bool,
+    /// the `type=route_master` relations of the file the relation is a member of
+    pub route_masters: Vec<RouteMaster>,
+}
+
+/// A `type=route_master` relation
+#[derive(Clone, Debug)]
+pub struct RouteMaster {
+    pub id: u64,
+    pub tags: Tags,
 }
 
 /// A member of a relation as listed in it. The way or node itself is in the `ways` or
@@ -2085,6 +2094,7 @@ mod tests {
             stops: Vec::new(),
             members: Vec::new(),
             in_route_master: false,
+            route_masters: Vec::new(),
         };
         let (out, status) = rel.flatten_ways(50.0, false);
         assert_eq!(status, ParseStatus::Ok);
@@ -2102,6 +2112,7 @@ mod tests {
             stops: Vec::new(),
             members: Vec::new(),
             in_route_master: false,
+            route_masters: Vec::new(),
         };
         let (out, status) = rel.flatten_ways(50.0, true);
         assert_eq!(status, ParseStatus::Broken);
@@ -2701,6 +2712,7 @@ mod tests {
             stops: vec![],
             members: Vec::new(),
             in_route_master: false,
+            route_masters: Vec::new(),
         }
     }
 
