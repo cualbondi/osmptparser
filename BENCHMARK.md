@@ -6,7 +6,7 @@ This page compares the time and memory that osmptparser v5 (the native build and
 |---|---:|---:|---:|
 | [JOSM validator](https://github.com/JOSM/josm) | 9.7× | 27% | 8/8 (100%) |
 | [PTNA](https://github.com/osm-ToniE/ptna) | 42× | 25% | 54/60 (90%) |
-| [pt_assistant](https://github.com/JOSM/pt_assistant) | 87× | 11% | 8/9 (89%) |
+| [pt_assistant](https://github.com/JOSM/pt_assistant) | 87× | 11% | 7/8 (88%) |
 | [Osmose](https://github.com/osmose-qa/osmose-backend) | 488× | not measured | 5/6 (83%) |
 
 The speed column divides the average [routes per second](#routes-per-second) of the native osmptparser build by the average of the other tool. The memory column divides the average [peak memory](#peak-memory) of the native build by the average of the other tool. Both averages are over the four datasets, or over the three cities for pt_assistant, which has no Argentina result. The last column is not measured: it comes from the [comparison of checks](#compatibility), a reading of the source of each tool.
@@ -249,7 +249,7 @@ The number of checks of each tool per category, and how many of them osmptparser
 |---|---:|---:|---:|---:|---:|---:|---:|
 | osmptparser | 18 | | 18 | | 36 | | |
 | JOSM validator | 8 | **8/8 (100%)** | 5 | **3/5 (60%)** | 13 | **11/13 (85%)** | 4 |
-| pt_assistant | 9 | **8/9 (89%)** | 12 | **7/12 (58%)** | 21 | **15/21 (71%)** | 1 |
+| pt_assistant | 8 | **7/8 (88%)** | 13 | **8/13 (62%)** | 21 | **15/21 (71%)** | 3 |
 | Osmose | 6 | **5/6 (83%)** | 6 | **6/6 (100%)** | 12 | **11/12 (92%)** | 5 |
 | PTNA | 60 | **54/60 (90%)** | 127 | **46/127 (36%)** | 187 | **100/187 (53%)** | 10 |
 
@@ -280,7 +280,7 @@ Most of the PTNA custom checks that osmptparser lacks are not about one route: t
 | ❌ | 1702 Empty role found when expecting one of ... | not applicable: an empty role is the itinerary in PTv2 |
 | ❌ | 1710 Relations build circular dependencies | not added: generic OSM validation, a route has no relation itinerary members |
 
-#### pt_assistant: PTv2 checks (8/9 (89%) implemented)
+#### pt_assistant: PTv2 checks (7/8 (88%) implemented)
 
 | | Check | osmptparser check, or why not |
 |---|---|---|
@@ -290,11 +290,10 @@ Most of the PTNA custom checks that osmptparser lacks are not about one route: t
 | ✔️ | 37012 Route gaps can decrease by sorting members | `ways_sorted`, `ways_connected` |
 | ✔️ | 37041 Route should start and end with a stop_position | `route_ends_at_stops`, `has_stops` |
 | ✔️ | 37043 Relation member roles | `member_roles`, `member_types` |
-| ✔️ | 37051 Stop_position is not part of a way | `stops_on_ways` |
-| ✔️ | 37053 Stop not served | `stops_on_ways` |
+| ≈ | 37051 Stop_position is not part of a way | `stops_on_ways`; pt_assistant looks at every `public_transport=stop_position` node of the data, in a route or not, and reports it when it is a node of no road or railway at all; osmptparser reports a stop of a route that is not a node of a way of that route |
 | ❌ | 37062/37063 Stop area relation has no stop position / no platform | not added: a check of stop_area relations, same reason |
 
-#### pt_assistant: custom checks (7/12 (58%) implemented)
+#### pt_assistant: custom checks (8/13 (62%) implemented)
 
 | | Check | osmptparser check, or why not |
 |---|---|---|
@@ -304,12 +303,15 @@ Most of the PTNA custom checks that osmptparser lacks are not about one route: t
 | ✔️ | 37031 Route passes a oneway road in the wrong direction | `oneway_direction` |
 | ✔️ | 37042 First or last way needs to be split | `ways_end_at_stops`, `route_ends_at_stops` |
 | ✔️ | 37052 Platform should not be part of a way | `platforms_off_ways` |
+| ≈ | 37053 Stop not served | `stops_near_route`; pt_assistant reports a stop (its platform, its stop_position or both) when no way of the route has a node within about 400 m of it (a box that grows to 0.004°); a stop_position that is near the route but not on one of its ways is not reported. osmptparser reports at 50 m |
 | ≈ | 37054 Problem in the route segment (stop-by-stop) | `ways_connected`, `ways_sorted`, `oneway_direction`, `stops_order`; pt_assistant reports the broken segment between two stops; osmptparser reports the cause on the whole route |
 | ❌ | 37061 Stop position or platform is not part of a stop area relation | not added: needs more than the route: `public_transport=stop_area` relations, which osmptparser does not load. Off by default in pt_assistant (`pt_assistant.stop-area-tests`) |
 | ❌ | 37064 Route relations of stop position and platform in a stop area differ | not added: same reason |
 | ❌ | 37065 Route ref (`route_ref`) of the stop does not match the routes | not added: needs more than the route: all the routes that serve the stop |
 | ❌ | 37070-37072 GPX itinerary and stops | out of scope: compares with a GPX track loaded in the editor |
 | ❌ | 37073-37075 GTFS stops missing, extra or in another order | out of scope: compares with a GTFS feed loaded in the editor |
+
+Not counted: codes 3701 (a gap in the route) and 3702 (two route relations with identical members) of `BicycleFootRouteValidatorTest`, another validator test of the plugin, which the benchmark did not run. It checks bicycle, foot and horse routes, not public transport routes.
 
 #### Osmose: PTv2 checks (5/6 (83%) implemented)
 
