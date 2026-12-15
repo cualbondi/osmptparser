@@ -8,6 +8,8 @@ It can understand and reconstruct
 
 Blazing fast by design: every step in the process pipeline is fully parallelized for maximum speed using all available cpus by default.
 
+Try it online in [Cualbondi's PTv2 route checker and fixer](https://cualbondi.com/osmptv2-broken/) (built by [Cualbondi](https://cualbondi.com/)).
+
 ### How it works
 
 1. Reads data from a .pbf file, extracting ways and relations filtered by attributes specified via the `--filter` argument.
