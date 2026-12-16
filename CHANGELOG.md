@@ -1,3 +1,9 @@
+## v5.0.1
+
+Bugfix: do not emit 0 m `gaps_joined` warnings when `from_node == to_node`
+
+ - Fixed: `join_ways` no longer records a gap in `gaps_joined` (or duplicates the shared node in the linestring) when two joined pieces share an endpoint node; `Line::joined` downgrades `Joined`/`JoinedSorted` to `Ok`/`Sorted` when no actual gaps were joined.
+
 ## v5.0.0
 
 PTv2 checker, converter report and options. Breaking release.

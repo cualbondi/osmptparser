@@ -386,19 +386,37 @@ fn join_ways(ways: &Vec<Vec<Node>>, tolerance: f64) -> (Vec<Vec<Node>>, Vec<(Nod
         let last_end = &last[last.len() - 1];
         let (w_start, w_end) = (&w[0], &w[w.len() - 1]);
         if dist_haversine(last_end, w_start) < tolerance {
-            gaps.push((last_end.clone(), w_start.clone()));
-            last.extend_from_slice(w);
+            if last_end != w_start {
+                gaps.push((last_end.clone(), w_start.clone()));
+                last.extend_from_slice(w);
+            } else {
+                last.extend_from_slice(&w[1..]);
+            }
         } else if dist_haversine(last_end, w_end) < tolerance {
-            gaps.push((last_end.clone(), w_end.clone()));
-            last.extend(w.iter().rev().cloned());
+            if last_end != w_end {
+                gaps.push((last_end.clone(), w_end.clone()));
+                last.extend(w.iter().rev().cloned());
+            } else {
+                last.extend(w[..w.len() - 1].iter().rev().cloned());
+            }
         } else if dist_haversine(&last[0], w_start) < tolerance {
-            gaps.push((last[0].clone(), w_start.clone()));
-            last.reverse();
-            last.extend_from_slice(w);
+            if last[0] != *w_start {
+                gaps.push((last[0].clone(), w_start.clone()));
+                last.reverse();
+                last.extend_from_slice(w);
+            } else {
+                last.reverse();
+                last.extend_from_slice(&w[1..]);
+            }
         } else if dist_haversine(&last[0], w_end) < tolerance {
-            gaps.push((last[0].clone(), w_end.clone()));
-            last.reverse();
-            last.extend(w.iter().rev().cloned());
+            if last[0] != *w_end {
+                gaps.push((last[0].clone(), w_end.clone()));
+                last.reverse();
+                last.extend(w.iter().rev().cloned());
+            } else {
+                last.reverse();
+                last.extend(w[..w.len() - 1].iter().rev().cloned());
+            }
         } else {
             joined.push(w.clone());
         }
@@ -501,6 +519,15 @@ impl Line {
     }
 
     fn joined((ways, gaps): (Vec<Vec<Node>>, Vec<(Node, Node)>), status: ParseStatus) -> Self {
+        let status = if gaps.is_empty() {
+            match status {
+                ParseStatus::Joined => ParseStatus::Ok,
+                ParseStatus::JoinedSorted => ParseStatus::Sorted,
+                other => other,
+            }
+        } else {
+            status
+        };
         Line {
             gaps,
             ..Line::new(ways, status)
@@ -1979,6 +2006,56 @@ mod tests {
         ];
         let joined = join_ways(&ways, 5.0).0;
         assert_eq!(joined.len(), 2);
+    }
+
+    #[test]
+    fn join_ways_does_not_record_gap_or_duplicate_node_for_shared_endpoints() {
+        // all four shared-endpoint orientations:
+        // (1,2) + (2,3) -> [1,2,3]            (last_end == w_start)
+        // + (4,3)       -> [1,2,3,4]          (last_end == w_end)
+        // + (1,5)       -> [4,3,2,1,5]        (last_start == w_start)
+        // + (6,4)       -> [5,1,2,3,4,6]      (last_start == w_end)
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 0.001)],
+            vec![n(2, 0.0, 0.001), n(3, 0.0, 0.002)],
+            vec![n(4, 0.0, 0.003), n(3, 0.0, 0.002)],
+            vec![n(1, 0.0, 0.0), n(5, 0.0, -0.001)],
+            vec![n(6, 0.0, 0.004), n(4, 0.0, 0.003)],
+        ];
+        let (joined, gaps) = join_ways(&ways, 50.0);
+        assert_eq!(joined.len(), 1);
+        assert_eq!(ids(&joined[0]), vec![5, 1, 2, 3, 4, 6]);
+        assert!(gaps.is_empty(), "expected no gaps, got {:?}", gaps);
+    }
+
+    #[test]
+    fn join_ways_records_gap_for_distinct_nodes_at_same_coordinates() {
+        // two different OSM nodes at the exact same coordinates are not connected
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 0.001)],
+            vec![n(99, 0.0, 0.001), n(3, 0.0, 0.002)],
+        ];
+        let (joined, gaps) = join_ways(&ways, 50.0);
+        assert_eq!(joined.len(), 1);
+        assert_eq!(ids(&joined[0]), vec![1, 2, 99, 3]);
+        assert_eq!(gaps.len(), 1);
+        assert_eq!((gaps[0].0.id, gaps[0].1.id), (2, 99));
+    }
+
+    #[test]
+    fn sort_and_join_only_reports_real_gaps_when_sorted_pieces_share_a_node() {
+        // pieces out of order: A=(1->2), C=(4->5), B=(2->3) with a ~11 m gap between 3 and 4.
+        // After sorting: A, B, C — A and B share node 2, only B->C is a real gap.
+        let ways = vec![
+            vec![n(1, 0.0, 0.0), n(2, 0.0, 0.001)],
+            vec![n(4, 0.0, 0.0021), n(5, 0.0, 0.003)],
+            vec![n(2, 0.0, 0.001), n(3, 0.0, 0.002)],
+        ];
+        let line = sort_and_join(&ways, 50.0, &Workarounds::default());
+        assert_eq!(line.status, ParseStatus::JoinedSorted);
+        assert_eq!(ids(&line.ways[0]), vec![1, 2, 3, 4, 5]);
+        assert_eq!(line.gaps.len(), 1);
+        assert_eq!((line.gaps[0].0.id, line.gaps[0].1.id), (3, 4));
     }
 
     #[test]
