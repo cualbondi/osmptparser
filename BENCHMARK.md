@@ -235,8 +235,9 @@ A check of another tool takes the category of the osmptparser check that impleme
 
 | | Meaning | Counts as implemented |
 |---|---|---|
-| ✔️ | osmptparser has the same rule | yes |
-| ≈ | osmptparser has the rule with a different scope or threshold; the row says how | yes |
+| ✔️ | osmptparser has the same rule, or a stricter one | yes |
+| ☑️ | osmptparser has the rule for the objects of a route. The other tool also applies it to objects that are in no PTv2 route relation, which is not applicable: osmptparser checks route relations | yes |
+| ≈ | osmptparser has a looser or different rule on the routes themselves; the row says how | yes |
 | ❌ | osmptparser does not have it; the row says why | no |
 
 The symbols are a judgement made by reading the source. They are not measured.
@@ -245,13 +246,13 @@ The symbols are a judgement made by reading the source. They are not measured.
 
 The number of checks of each tool per category, and how many of them osmptparser implements.
 
-| Tool | PTv2 checks | PTv2 implemented | Custom checks | Custom implemented | All checks | All implemented | Of which ≈ |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| osmptparser | 18 | | 18 | | 36 | | |
-| JOSM validator | 8 | **8/8 (100%)** | 5 | **3/5 (60%)** | 13 | **11/13 (85%)** | 4 |
-| pt_assistant | 8 | **7/8 (88%)** | 13 | **8/13 (62%)** | 21 | **15/21 (71%)** | 3 |
-| Osmose | 6 | **5/6 (83%)** | 6 | **6/6 (100%)** | 12 | **11/12 (92%)** | 5 |
-| PTNA | 60 | **54/60 (90%)** | 127 | **46/127 (36%)** | 187 | **100/187 (53%)** | 10 |
+| Tool | PTv2 checks | PTv2 implemented | Custom checks | Custom implemented | All checks | All implemented | Of which ☑️ | Of which ≈ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| osmptparser | 18 | | 18 | | 36 | | | |
+| JOSM validator | 8 | **8/8 (100%)** | 5 | **3/5 (60%)** | 13 | **11/13 (85%)** | 2 | 2 |
+| pt_assistant | 8 | **7/8 (88%)** | 13 | **8/13 (62%)** | 21 | **15/21 (71%)** | 1 | 1 |
+| Osmose | 6 | **5/6 (83%)** | 6 | **6/6 (100%)** | 12 | **11/12 (92%)** | 3 | 2 |
+| PTNA | 60 | **54/60 (90%)** | 127 | **46/127 (36%)** | 187 | **100/187 (53%)** | 0 | 10 |
 
 Most of the PTNA custom checks that osmptparser lacks are not about one route: they compare with a list of expected routes, check tag syntax, `gtfs:*` tags, the route_master or `route_ref` on stops.
 
@@ -268,7 +269,7 @@ Most of the PTNA custom checks that osmptparser lacks are not about one route: t
 | ✔️ | 1711 Relation is empty | `has_ways`, `has_stops` |
 | ≈ | 1704/1705 Number of roles too high / too low | `has_ways`, `has_stops`; only the PTv2 minimum (at least one way, two stops); JOSM counts each role against its preset |
 | ≈ | 1706 Role missing | `has_stops`; only for stops; JOSM takes the required roles from its preset |
-| ≈ | 1708 Role of relation member does not match template expression | `member_roles`, `stop_tags`; for PTv2 routes; JOSM does it for every relation preset |
+| ☑️ | 1708 Role of relation member does not match template expression | `member_roles`, `stop_tags`; for PTv2 routes; JOSM does it for every relation preset |
 
 #### JOSM validator: custom checks (3/5 (60%) implemented)
 
@@ -276,7 +277,7 @@ Most of the PTNA custom checks that osmptparser lacks are not about one route: t
 |---|---|---|
 | ✔️ | 3602 Route relation contains a gap | `ways_connected`, `ways_sorted` |
 | ✔️ | 1707 Route scheme is unspecified. Add public_transport:version | `version_tag` |
-| ≈ | 1707 Relation type is unknown | `required_tags`; osmptparser only loads `type=route` relations of the configured modes; a relation of another type is not a route |
+| ☑️ | 1707 Relation type is unknown | `required_tags`; osmptparser only loads `type=route` relations of the configured modes; a relation of another type is not a route |
 | ❌ | 1702 Empty role found when expecting one of ... | not applicable: an empty role is the itinerary in PTv2 |
 | ❌ | 1710 Relations build circular dependencies | not added: generic OSM validation, a route has no relation itinerary members |
 
@@ -290,7 +291,7 @@ Most of the PTNA custom checks that osmptparser lacks are not about one route: t
 | ✔️ | 37012 Route gaps can decrease by sorting members | `ways_sorted`, `ways_connected` |
 | ✔️ | 37041 Route should start and end with a stop_position | `route_ends_at_stops`, `has_stops` |
 | ✔️ | 37043 Relation member roles | `member_roles`, `member_types` |
-| ≈ | 37051 Stop_position is not part of a way | `stops_on_ways`; pt_assistant looks at every `public_transport=stop_position` node of the data, in a route or not, and reports it when it is a node of no road or railway at all; osmptparser reports a stop of a route that is not a node of a way of that route |
+| ☑️ | 37051 Stop_position is not part of a way | `stops_on_ways`; pt_assistant looks at every `public_transport=stop_position` node of the data, in a route or not, and reports it when it is a node of no road or railway at all; osmptparser reports a stop of a route that is not a node of a way of that route |
 | ❌ | 37062/37063 Stop area relation has no stop position / no platform | not added: a check of stop_area relations, same reason |
 
 #### pt_assistant: custom checks (8/13 (62%) implemented)
@@ -303,7 +304,7 @@ Most of the PTNA custom checks that osmptparser lacks are not about one route: t
 | ✔️ | 37031 Route passes a oneway road in the wrong direction | `oneway_direction` |
 | ✔️ | 37042 First or last way needs to be split | `ways_end_at_stops`, `route_ends_at_stops` |
 | ✔️ | 37052 Platform should not be part of a way | `platforms_off_ways` |
-| ≈ | 37053 Stop not served | `stops_near_route`; pt_assistant reports a stop (its platform, its stop_position or both) when no way of the route has a node within about 400 m of it (a box that grows to 0.004°); a stop_position that is near the route but not on one of its ways is not reported. osmptparser reports at 50 m |
+| ✔️ | 37053 Stop not served | `stops_near_route`; stricter: pt_assistant reports a stop (its platform, its stop_position or both) when no way of the route has a node within about 400 m of it (a box that grows to 0.004°); a stop_position that is near the route but not on one of its ways is not reported. osmptparser reports at 50 m |
 | ≈ | 37054 Problem in the route segment (stop-by-stop) | `ways_connected`, `ways_sorted`, `oneway_direction`, `stops_order`; pt_assistant reports the broken segment between two stops; osmptparser reports the cause on the whole route |
 | ❌ | 37061 Stop position or platform is not part of a stop area relation | not added: needs more than the route: `public_transport=stop_area` relations, which osmptparser does not load. Off by default in pt_assistant (`pt_assistant.stop-area-tests`) |
 | ❌ | 37064 Route relations of stop position and platform in a stop area differ | not added: same reason |
@@ -319,8 +320,8 @@ Not counted: codes 3701 (a gap in the route) and 3702 (two route relations with 
 |---|---|---|
 | ✔️ | 4: Public transport relation route not in route_master relation | `route_master` |
 | ✔️ | 9: The stop is not part of a way | `stops_on_ways` |
-| ≈ | 7: The stop_position is not part of a way | `stops_on_ways`; when the stop is a member of the route |
-| ≈ | 10: Stop position without platform nor bus stop | `stop_platform_pairs`, `stop_platform_pairs_near`; within a route; Osmose looks for any platform near any stop position of the database, member of a route or not |
+| ☑️ | 7: The stop_position is not part of a way | `stops_on_ways`; when the stop is a member of the route |
+| ☑️ | 10: Stop position without platform nor bus stop | `stop_platform_pairs`, `stop_platform_pairs_near`; within a route; Osmose looks for any platform near any stop position of the database, member of a route or not |
 | ≈ | 11: The stops may not be in the right order | `platforms_order`; less strict than Osmose on purpose: Osmose projects each platform on the nearest point of the whole route, so it flags platforms of routes that drive a street out and back; osmptparser reports a platform only when it is wrong on every pass |
 | ❌ | 3: Non route relation member in route_master relation | not added: a check of the route_master relation itself; osmptparser reports per route |
 
@@ -332,7 +333,7 @@ Not counted: codes 3701 (a gap in the route) and 3702 (two route relations with 
 | ✔️ | 2: The stop or platform is too far from the track of this route | `stops_near_route` |
 | ✔️ | 5: network, operator, ref, colour tag should be the same on route and route_master relations | `route_master_tags` |
 | ✔️ | 8: The platform is part of a way, it should have the role stop | `platforms_off_ways` |
-| ≈ | 6: The bus stop is part of a way, it should have public_transport=stop_position tag | `platforms_off_ways`, `stop_tags`; when the node is a member of the route; Osmose scans every `highway=bus_stop` node of the database |
+| ☑️ | 6: The bus stop is part of a way, it should have public_transport=stop_position tag | `platforms_off_ways`, `stop_tags`; when the node is a member of the route; Osmose scans every `highway=bus_stop` node of the database |
 | ≈ | 12: The platform is not on the right side of the road | `platforms_side`; less strict than Osmose on purpose: Osmose projects each platform on the nearest point of the whole route, so it flags platforms of routes that drive a street out and back; osmptparser reports a platform only when it is wrong on every pass |
 
 #### PTNA: PTv2 checks (54/60 (90%) implemented)
