@@ -13,7 +13,7 @@ use super::report::{bbox, Check, Element, Issue, OsmType, Report, Severity};
 
 /// ids of the checks, their group and their category, in the order they are reported.
 /// `ptv2`: the rule is in the PTv2 proposal. `custom`: it is not
-pub const CHECKS: [(&str, &str, &str); 36] = [
+pub const CHECKS: [(&str, &str, &str); 37] = [
     ("required_tags", "tags", "ptv2"),
     ("recommended_tags", "tags", "ptv2"),
     ("route_master", "tags", "ptv2"),
@@ -22,6 +22,7 @@ pub const CHECKS: [(&str, &str, &str); 36] = [
     ("from_to_names", "tags", "custom"),
     ("route_master_tags", "tags", "custom"),
     ("name_format", "tags", "ptv2"),
+    ("schedule_tags", "tags", "custom"),
     ("member_roles", "members", "ptv2"),
     ("member_order", "members", "ptv2"),
     ("member_types", "members", "ptv2"),
@@ -135,6 +136,92 @@ fn is_platform(member: &Member) -> bool {
 
 fn is_closed(way: &Way) -> bool {
     way.nodes.len() > 1 && way.nodes[0] == way.nodes[way.nodes.len() - 1]
+}
+
+/// OSM duration per Key:interval / Key:duration: positive minutes (`10`), `H:MM` / `HH:MM`,
+/// `H:MM:SS` / `HH:MM:SS`, or ISO-8601 `PT...` (`PT10M`, `PT1H30M`).
+fn is_valid_osm_duration(raw: &str) -> bool {
+    let s = raw.trim();
+    if s.is_empty() {
+        return false;
+    }
+    if s.bytes().all(|b| b.is_ascii_digit()) {
+        return s.parse::<u64>().is_ok_and(|n| n > 0);
+    }
+    if s.contains(':') {
+        let parts: Vec<&str> = s.split(':').collect();
+        if !(parts.len() == 2 || parts.len() == 3) {
+            return false;
+        }
+        if parts[0].is_empty()
+            || !parts[0].bytes().all(|b| b.is_ascii_digit())
+            || parts[1..]
+                .iter()
+                .any(|p| p.len() != 2 || !p.bytes().all(|b| b.is_ascii_digit()))
+        {
+            return false;
+        }
+        let Ok(h) = parts[0].parse::<u64>() else {
+            return false;
+        };
+        let Ok(m) = parts[1].parse::<u64>() else {
+            return false;
+        };
+        let sec = if parts.len() == 3 {
+            match parts[2].parse::<u64>() {
+                Ok(v) if v < 60 => v,
+                _ => return false,
+            }
+        } else {
+            0
+        };
+        return m < 60 && (h > 0 || m > 0 || sec > 0);
+    }
+    if let Some(rest) = s.strip_prefix("PT").or_else(|| s.strip_prefix("pt")) {
+        if rest.is_empty() {
+            return false;
+        }
+        let mut total = 0u64;
+        let mut digits = String::new();
+        let mut last_unit = 0u8;
+        for ch in rest.chars() {
+            if ch.is_ascii_digit() {
+                digits.push(ch);
+            } else {
+                let unit = match ch.to_ascii_uppercase() {
+                    'H' => 1,
+                    'M' => 2,
+                    'S' => 3,
+                    _ => return false,
+                };
+                if digits.is_empty() || unit <= last_unit {
+                    return false;
+                }
+                let Ok(v) = digits.parse::<u64>() else {
+                    return false;
+                };
+                total = total.saturating_add(v);
+                digits.clear();
+                last_unit = unit;
+            }
+        }
+        return digits.is_empty() && total > 0;
+    }
+    false
+}
+
+/// Semicolon-separated `<duration> @ <condition>` entries per Key:interval.
+fn is_valid_interval_conditional(raw: &str) -> bool {
+    let s = raw.trim();
+    if s.is_empty() {
+        return false;
+    }
+    s.split(';').all(|entry| {
+        let Some((val, cond)) = entry.split_once('@') else {
+            return false;
+        };
+        is_valid_osm_duration(val) && !cond.trim().is_empty()
+    })
 }
 
 /// whether another way can connect to `way` at the node `id`: at its end nodes,
@@ -379,6 +466,7 @@ impl<'a> Route<'a> {
             "way_access" => Ok(self.way_access()),
             "route_master_tags" => self.route_master_tags(),
             "name_format" => self.name_format(),
+            "schedule_tags" => Ok(self.schedule_tags()),
             "platform_mode" => Ok(self.platform_mode()),
             "ways_end_at_stops" => self.ways_end_at_stops(),
             "ways_end_near_platforms" => self.ways_end_near_platforms(),
@@ -530,6 +618,48 @@ impl<'a> Route<'a> {
         } else {
             Err("the stops have no name".to_string())
         }
+    }
+
+    fn schedule_tags(&self) -> Vec<Issue> {
+        let tags = &self.relation.tags;
+        let has_schedule = ["opening_hours", "interval", "interval:conditional"]
+            .iter()
+            .any(|k| tag(tags, k).is_some());
+        let mut issues = Vec::new();
+        if !has_schedule {
+            issues.push(self.issue(
+                "schedule_tags",
+                Severity::Info,
+                "no schedule tags (opening_hours, interval or interval:conditional)".to_string(),
+                &[],
+                json!({ "reason": "missing" }),
+            ));
+        }
+        for key in ["interval", "duration"] {
+            if let Some(value) = tag(tags, key) {
+                if !is_valid_osm_duration(value) {
+                    issues.push(self.issue(
+                        "schedule_tags",
+                        Severity::Warning,
+                        format!("{key} \"{value}\" is not a valid OSM duration"),
+                        &[],
+                        json!({ "reason": "invalid_value", "key": key, "value": value }),
+                    ));
+                }
+            }
+        }
+        if let Some(value) = tag(tags, "interval:conditional") {
+            if !is_valid_interval_conditional(value) {
+                issues.push(self.issue(
+                    "schedule_tags",
+                    Severity::Warning,
+                    format!("interval:conditional \"{value}\" is not a valid conditional interval"),
+                    &[],
+                    json!({ "reason": "invalid_value", "key": "interval:conditional", "value": value }),
+                ));
+            }
+        }
+        issues
     }
 
     // members
@@ -1777,6 +1907,8 @@ mod tests {
                 ("operator", "Operator"),
                 ("network", "Network"),
                 ("public_transport:version", "2"),
+                ("opening_hours", "Mo-Su 06:00-22:00"),
+                ("interval", "10"),
             ],
             members: vec![
                 stop(11, 0.0, "A"),
@@ -1978,6 +2110,60 @@ mod tests {
         let report = good().without_tag("public_transport:version").check();
         let issue = fails(&report, "version_tag", Status::Warning, &[]);
         assert!(issue.data["value"].is_null());
+    }
+
+    #[test]
+    fn schedule_tags() {
+        let report = good()
+            .without_tag("opening_hours")
+            .without_tag("interval")
+            .check();
+        let issue = fails(&report, "schedule_tags", Status::Info, &[]);
+        assert_eq!(issue.data["reason"], "missing");
+
+        // any one of opening_hours, interval or interval:conditional satisfies presence
+        let report = good().without_tag("opening_hours").check();
+        assert_eq!(status(&report, "schedule_tags"), Status::Ok);
+        let report = good()
+            .without_tag("opening_hours")
+            .without_tag("interval")
+            .tag("interval:conditional", "00:15 @ (Mo-Fr 07:00-09:00)")
+            .check();
+        assert_eq!(status(&report, "schedule_tags"), Status::Ok);
+
+        // duration alone is trip length, not a timetable
+        let report = good()
+            .without_tag("opening_hours")
+            .without_tag("interval")
+            .tag("duration", "00:45")
+            .check();
+        let issue = fails(&report, "schedule_tags", Status::Info, &[]);
+        assert_eq!(issue.data["reason"], "missing");
+
+        // valid OSM duration formats
+        for val in ["5", "90", "0:15", "01:30", "00:12:30", "PT10M", "PT1H30M"] {
+            let report = good().tag("interval", val).check();
+            assert_eq!(status(&report, "schedule_tags"), Status::Ok, "{val}");
+        }
+
+        // invalid interval / duration / interval:conditional -> Warning
+        for val in ["0", "every 10 min", "01:60", "1:5", "PT0M", "PT"] {
+            let report = good().tag("interval", val).check();
+            let issue = fails(&report, "schedule_tags", Status::Warning, &[]);
+            assert_eq!(issue.data["reason"], "invalid_value");
+            assert_eq!(issue.data["key"], "interval");
+            assert_eq!(issue.data["value"], val);
+        }
+
+        let report = good().tag("duration", "fast").check();
+        let issue = fails(&report, "schedule_tags", Status::Warning, &[]);
+        assert_eq!(issue.data["key"], "duration");
+
+        let report = good()
+            .tag("interval:conditional", "10 @ (Mo-Fr); bad @ (Sa)")
+            .check();
+        let issue = fails(&report, "schedule_tags", Status::Warning, &[]);
+        assert_eq!(issue.data["key"], "interval:conditional");
     }
 
     #[test]

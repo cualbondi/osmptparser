@@ -541,7 +541,7 @@ fn check_and_convert_can_be_switched_off() {
     assert!(!properties.contains_key("parse_status"));
     assert_eq!(
         properties["checker"]["checks"].as_array().unwrap().len(),
-        36
+        37
     );
     assert_eq!(
         properties["converter"]["checks"].as_array().unwrap().len(),
