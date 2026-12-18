@@ -1,3 +1,9 @@
+## v5.1.0
+
+Add `schedule_tags` checker rule
+
+ - Added: `schedule_tags` (`group: "tags"`, `category: "custom"`): reports `info` when none of `opening_hours`, `interval` or `interval:conditional` is set, and `warning` when `interval`, `interval:conditional` or `duration` has invalid OSM duration syntax.
+
 ## v5.0.1
 
 Bugfix: do not emit 0 m `gaps_joined` warnings when `from_node == to_node`
