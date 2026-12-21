@@ -20,6 +20,7 @@ pub(super) enum Kind {
     StopArea,
     StopAreaGroup,
     Station,
+    Platform,
 }
 
 /// what the relation with these tags is. Only route masters are told apart when `ptv2`
@@ -32,6 +33,13 @@ pub(super) fn kind<'a>(tags: impl Iterator<Item = (&'a str, &'a str)>, ptv2: boo
             ("public_transport", "stop_area") if ptv2 => kind = Some(Kind::StopArea),
             ("public_transport", "stop_area_group") if ptv2 => kind = Some(Kind::StopAreaGroup),
             ("public_transport", "station") if ptv2 => kind = Some(Kind::Station),
+            ("public_transport", "platform")
+            | ("highway", "platform")
+            | ("railway", "platform")
+                if ptv2 && kind.is_none() =>
+            {
+                kind = Some(Kind::Platform)
+            }
             _ => {}
         }
     }
@@ -63,6 +71,8 @@ pub(super) struct Linked {
     stop_areas: Vec<RelationData>,
     /// the station relations that are members of `stop_areas`
     stations: Vec<RelationData>,
+    /// tags of platform relations that are members of `stop_areas`
+    platform_tags: FxHashMap<u64, Tags>,
     /// the stop area groups that have one of `stop_areas`
     stop_area_groups: Vec<RelationData>,
     /// positions in `route_masters` of the masters of each of their relation members
@@ -98,7 +108,7 @@ impl Linked {
         }
 
         candidates.sort_by_key(|c| c.id);
-        let (mut stations, mut groups) = (Vec::new(), Vec::new());
+        let (mut stations, mut groups, mut platforms) = (Vec::new(), Vec::new(), Vec::new());
         for candidate in candidates {
             match kind(tags_of(&candidate.tags), true) {
                 Some(Kind::RouteMaster) => {
@@ -138,6 +148,7 @@ impl Linked {
                     linked.stop_areas.push(candidate);
                 }
                 Some(Kind::Station) => stations.push(candidate),
+                Some(Kind::Platform) => platforms.push(candidate),
                 Some(Kind::StopAreaGroup) => groups.push(candidate),
                 None => {}
             }
@@ -152,6 +163,11 @@ impl Linked {
             .collect();
         stations.retain(|s| members.contains(&s.id));
         linked.stations = stations;
+        linked.platform_tags = platforms
+            .into_iter()
+            .filter(|p| members.contains(&p.id))
+            .map(|p| (p.id, p.tags))
+            .collect();
         let areas: FxHashSet<u64> = linked.stop_areas.iter().map(|a| a.id).collect();
         let has_area = |m: &Member| m.osm_type == OsmType::Relation && areas.contains(&m.id);
         groups.retain(|g| g.members.iter().any(has_area));
@@ -256,7 +272,10 @@ impl Parser {
         let member_tags = |member: &Member| match member.osm_type {
             OsmType::Node => self.nodes.get(&member.id).map(|n| &n.tags),
             OsmType::Way => self.relations_ways.get(&member.id).map(|w| &w.tags),
-            OsmType::Relation => station_relations.get(&member.id).map(|r| &r.tags),
+            OsmType::Relation => station_relations
+                .get(&member.id)
+                .map(|r| &r.tags)
+                .or_else(|| linked.platform_tags.get(&member.id)),
         };
         let mut station_ids = FxHashSet::default();
         let mut stop_areas = Vec::with_capacity(linked.stop_areas.len());

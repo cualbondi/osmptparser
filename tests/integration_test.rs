@@ -946,3 +946,41 @@ fn failed_sqlite_write_preserves_previous_file() {
     assert_eq!(std::fs::read(&path).unwrap(), b"previous export");
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn stop_area_checks_see_platform_relation_tags() {
+    let osm = r#"<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6">
+  <node id="1" lat="0.0" lon="0.0" version="1"/>
+  <node id="2" lat="0.0" lon="0.001" version="1">
+    <tag k="public_transport" v="stop_position"/>
+  </node>
+  <way id="10" version="1">
+    <nd ref="1"/><nd ref="2"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <relation id="50" version="1">
+    <member type="way" ref="10" role="outer"/>
+    <tag k="type" v="multipolygon"/><tag k="public_transport" v="platform"/>
+  </relation>
+  <relation id="100" version="1">
+    <member type="node" ref="2" role="stop"/>
+    <member type="relation" ref="50" role="platform"/>
+    <member type="way" ref="10" role=""/>
+    <tag k="type" v="route"/><tag k="route" v="bus"/><tag k="name" v="Bus 1"/>
+  </relation>
+  <relation id="300" version="1">
+    <member type="node" ref="2" role="stop"/>
+    <member type="relation" ref="50" role=""/>
+    <tag k="type" v="public_transport"/><tag k="public_transport" v="stop_area"/>
+    <tag k="name" v="A"/><tag k="ref" v="1"/>
+  </relation>
+</osm>"#;
+    let set = Parser::new_ptv2_from_str(osm, 1, &Options::default())
+        .unwrap()
+        .get_public_transport_set();
+    assert_eq!(set.stop_areas.len(), 1);
+    let area_issues = issues(&set.stop_areas[0].checker);
+    assert!(area_issues.contains(&("member_roles", "ptv2", "warning")));
+    assert!(!area_issues.iter().any(|(c, _, _)| *c == "has_platform"));
+}
