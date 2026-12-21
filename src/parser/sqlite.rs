@@ -1,10 +1,13 @@
 //! A `PublicTransportSet` as a SQLite database: one table for each kind of object and
 //! one for each link between them. Tags, members and reports are JSON text, geometries
 //! are WKB (little endian, longitude and latitude)
+use std::fs::OpenOptions;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OpenFlags};
 use serde_json::json;
 
 use super::relation::{Member, PublicTransportSet, StationGeometry};
@@ -96,18 +99,38 @@ fn members_json(members: &[Member]) -> String {
     json!(members).to_string()
 }
 
-fn temp_path(path: &Path) -> PathBuf {
+fn create_temp_file(path: &Path) -> io::Result<PathBuf> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    let mut name = path.as_os_str().to_os_string();
-    name.push(format!(".tmp.{}.{n}", std::process::id()));
-    PathBuf::from(name)
+    let pid = std::process::id();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    for _ in 0..64 {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let mut name = path.as_os_str().to_os_string();
+        name.push(format!(".tmp.{pid}.{nanos:x}.{n}"));
+        let candidate = PathBuf::from(name);
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(_) => return Ok(candidate),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "could not create a unique temporary file",
+    ))
 }
 
 impl PublicTransportSet {
     /// Writes the set to a new SQLite database in the file `path`, replacing it atomically
     pub fn write_sqlite(&self, path: &Path) -> rusqlite::Result<()> {
-        let tmp = temp_path(path);
+        let tmp = create_temp_file(path)
+            .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
         let result = self.write_sqlite_new(&tmp);
         if let Err(err) = result {
             let _ = std::fs::remove_file(&tmp);
@@ -121,7 +144,8 @@ impl PublicTransportSet {
     }
 
     fn write_sqlite_new(&self, path: &Path) -> rusqlite::Result<()> {
-        let mut connection = Connection::open(path)?;
+        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let mut connection = Connection::open_with_flags(path, flags)?;
         let transaction = connection.transaction()?;
         transaction.execute_batch(SCHEMA)?;
         let tags = |tags: &super::relation::Tags| json!(tags.as_ref()).to_string();
