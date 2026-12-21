@@ -177,27 +177,27 @@ osmptparser checker results per dataset, by the `category` of the check (`ptv2`:
 
 The wasm build gives the same counts as the native build in every cell of both tables. For this count it ran in Node 22, not in Chrome, on the XML route extracts.
 
-### v6.0.0 vs v5.1.0
+### v6.0.0
 
-Direct comparison of `osmptparser` v5.1.0 (`master`) and v6.0.0 (`-p`, default grouped JSON written to a file) on the same 8 vCPU Intel Xeon / 31 GB RAM machine, median of three runs per dataset, using Geofabrik Argentina (439.4 MB) and Spain (1,513.8 MB) extracts with data up to 2026-12-20T21:21:20Z plus the three city extracts above.
+`osmptparser` v6.0.0 (`-p`, default grouped JSON written to a file) on the same 8 vCPU Intel Xeon / 31 GB RAM machine, median of three runs per dataset, using Geofabrik Argentina (439.4 MB) and Spain (1,513.8 MB) extracts with data up to 2026-12-20T21:21:20Z plus the three city extracts above.
 
-| Dataset | PBF MB | Routes | v5.1.0 Wall s | v6.0.0 Wall s | v5.1.0 RSS MB | v6.0.0 RSS MB | v5.1.0 JSON MB | v6.0.0 JSON MB |
+| Dataset | PBF MB | Routes | Wall s | Routes/s | Peak RSS MB | JSON MB |
+|---|---:|---:|---:|---:|---:|---:|
+| La Plata | 4.4 | 274 | 0.10 | 2,740 | 42 | 7.7 |
+| Rosario | 6.9 | 160 | 0.15 | 1,067 | 58 | 8.6 |
+| Córdoba | 7.9 | 316 | 0.36 | 878 | 91 | 21.8 |
+| Argentina | 439.4 | 4,070 | 3.90 | 1,044 | 668 | 195.7 |
+| Spain | 1,513.8 | 9,176 | 12.69 | 723 | 1,786 | 436.6 |
+
+Linked entities parsed and findings (`warning` + `error`) reported by v6.0.0:
+
+| Dataset | Routes | Route masters | Stop areas | Stations | Stop area groups | Route findings | Linked findings | Total findings |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| La Plata | 4.4 | 274 | 0.09 | 0.10 | 41 | 42 | 7.4 | 7.7 |
-| Rosario | 6.9 | 160 | 0.13 | 0.15 | 53 | 58 | 7.1 | 8.6 |
-| Córdoba | 7.9 | 316 | 0.38 | 0.36 | 88 | 91 | 21.7 | 21.8 |
-| Argentina | 439.4 | 4,070 | 3.60 | 3.90 | 619 | 668 | 181.4 | 195.7 |
-| Spain | 1,513.8 | 9,176 | 12.26 | 12.69 | 1,718 | 1,786 | 418.8 | 436.6 |
-
-Every route in all five datasets produced identical geometry, tags, converter status, and existing check results between v5.1.0 and v6.0.0 (0 differences across all 13,996 routes). The only route-level finding increase comes from the new `route_multiple_masters` check (+1 on Argentina, +19 on Spain).
-
-| Dataset | Routes | Route masters | Stop areas | Stations | Stop area groups | v5.1.0 findings | v6.0.0 route findings | v6.0.0 linked findings | v6.0.0 total findings |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| La Plata | 274 | 25 | 183 | 17 | 0 | 1,058 | 1,058 | 191 | 1,249 |
-| Rosario | 160 | 67 | 1,197 | 2 | 1 | 286 | 286 | 1,205 | 1,491 |
-| Córdoba | 316 | 7 | 9 | 9 | 0 | 1,021 | 1,021 | 17 | 1,038 |
-| Argentina | 4,070 | 770 | 10,791 | 591 | 17 | 12,781 | 12,782 | 11,535 | 24,317 |
-| Spain | 9,176 | 3,598 | 8,126 | 1,733 | 206 | 19,353 | 19,372 | 9,079 | 28,451 |
+| La Plata | 274 | 25 | 183 | 17 | 0 | 1,058 | 191 | 1,249 |
+| Rosario | 160 | 67 | 1,197 | 2 | 1 | 286 | 1,205 | 1,491 |
+| Córdoba | 316 | 7 | 9 | 9 | 0 | 1,021 | 17 | 1,038 |
+| Argentina | 4,070 | 770 | 10,791 | 591 | 17 | 12,782 | 11,535 | 24,317 |
+| Spain | 9,176 | 3,598 | 8,126 | 1,733 | 206 | 19,372 | 9,079 | 28,451 |
 
 ### Output formats
 
