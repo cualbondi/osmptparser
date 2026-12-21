@@ -1,0 +1,557 @@
+{
+ "version": 0.6,
+ "generator": "osmptparser tests",
+ "elements": [
+  {
+   "type": "node",
+   "id": 1,
+   "lat": 0.0,
+   "lon": 0.0,
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 2,
+   "lat": 0.0,
+   "lon": 0.001,
+   "version": 1,
+   "tags": {
+    "public_transport": "stop_position",
+    "bus": "yes",
+    "name": "A"
+   }
+  },
+  {
+   "type": "node",
+   "id": 3,
+   "lat": 0.0,
+   "lon": 0.002,
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 11,
+   "lat": 0.0001,
+   "lon": 0.001,
+   "version": 1,
+   "tags": {
+    "public_transport": "platform",
+    "bus": "yes",
+    "name": "A"
+   }
+  },
+  {
+   "type": "node",
+   "id": 12,
+   "lat": 0.0002,
+   "lon": 0.001,
+   "version": 1,
+   "tags": {
+    "public_transport": "station",
+    "name": "Station node"
+   }
+  },
+  {
+   "type": "node",
+   "id": 13,
+   "lat": 0.0001,
+   "lon": 0.002,
+   "version": 1,
+   "tags": {
+    "public_transport": "platform",
+    "bus": "yes",
+    "name": "B"
+   }
+  },
+  {
+   "type": "node",
+   "id": 20,
+   "lat": 0.001,
+   "lon": 0.0,
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 21,
+   "lat": 0.001,
+   "lon": 0.001,
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 22,
+   "lat": 0.002,
+   "lon": 0.001,
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 23,
+   "lat": 0.002,
+   "lon": 0.0,
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 30,
+   "lat": 0.003,
+   "lon": 0.0,
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 31,
+   "lat": 0.003,
+   "lon": 0.001,
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 32,
+   "lat": 0.004,
+   "lon": 0.001,
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 40,
+   "lat": 0.005,
+   "lon": 0.0,
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 41,
+   "lat": 0.005,
+   "lon": 0.001,
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 42,
+   "lat": 0.006,
+   "lon": 0.001,
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 43,
+   "lat": 0.006,
+   "lon": 0.0,
+   "version": 1
+  },
+  {
+   "type": "node",
+   "id": 99,
+   "lat": 0.01,
+   "lon": 0.01,
+   "version": 1,
+   "tags": {
+    "public_transport": "platform"
+   }
+  },
+  {
+   "type": "way",
+   "id": 100,
+   "nodes": [
+    1,
+    2,
+    3
+   ],
+   "version": 1,
+   "tags": {
+    "highway": "residential"
+   }
+  },
+  {
+   "type": "way",
+   "id": 101,
+   "nodes": [
+    20,
+    21,
+    22,
+    23,
+    20
+   ],
+   "version": 1,
+   "tags": {
+    "public_transport": "station",
+    "building": "yes",
+    "name": "Station building",
+    "operator": "Operator",
+    "network": "Network"
+   }
+  },
+  {
+   "type": "way",
+   "id": 102,
+   "nodes": [
+    30,
+    31,
+    32
+   ],
+   "version": 1,
+   "tags": {
+    "public_transport": "station"
+   }
+  },
+  {
+   "type": "way",
+   "id": 103,
+   "nodes": [
+    40,
+    41,
+    42
+   ],
+   "version": 1
+  },
+  {
+   "type": "way",
+   "id": 104,
+   "nodes": [
+    42,
+    43,
+    40
+   ],
+   "version": 1
+  },
+  {
+   "type": "relation",
+   "id": 1000,
+   "members": [
+    {
+     "type": "node",
+     "ref": 2,
+     "role": "stop"
+    },
+    {
+     "type": "node",
+     "ref": 11,
+     "role": "platform"
+    },
+    {
+     "type": "way",
+     "ref": 100,
+     "role": ""
+    }
+   ],
+   "version": 1,
+   "tags": {
+    "type": "route",
+    "route": "bus",
+    "name": "Bus 1: A => B",
+    "ref": "1"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 1001,
+   "members": [
+    {
+     "type": "node",
+     "ref": 11,
+     "role": "platform"
+    },
+    {
+     "type": "node",
+     "ref": 13,
+     "role": "platform"
+    },
+    {
+     "type": "way",
+     "ref": 100,
+     "role": ""
+    }
+   ],
+   "version": 1,
+   "tags": {
+    "type": "route",
+    "route": "bus",
+    "name": "Bus 1: B => A",
+    "ref": "1"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 1002,
+   "members": [
+    {
+     "type": "way",
+     "ref": 100,
+     "role": ""
+    }
+   ],
+   "version": 1,
+   "tags": {
+    "type": "route",
+    "route": "tram",
+    "name": "Tram 2"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 2000,
+   "members": [
+    {
+     "type": "relation",
+     "ref": 1000,
+     "role": ""
+    },
+    {
+     "type": "relation",
+     "ref": 1001,
+     "role": ""
+    },
+    {
+     "type": "relation",
+     "ref": 1002,
+     "role": ""
+    },
+    {
+     "type": "node",
+     "ref": 12,
+     "role": "station"
+    }
+   ],
+   "version": 1,
+   "tags": {
+    "type": "route_master",
+    "route_master": "bus",
+    "name": "Bus 1"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 2001,
+   "members": [],
+   "version": 1,
+   "tags": {
+    "type": "route_master",
+    "route_master": "bus",
+    "name": "Bus without routes",
+    "ref": "3",
+    "operator": "Operator",
+    "network": "Network"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 2002,
+   "members": [
+    {
+     "type": "relation",
+     "ref": 1000,
+     "role": ""
+    },
+    {
+     "type": "relation",
+     "ref": 3002,
+     "role": ""
+    }
+   ],
+   "version": 1,
+   "tags": {
+    "type": "route_master",
+    "route_master": "bus",
+    "name": "Bus 1 again",
+    "ref": "1",
+    "operator": "Operator",
+    "network": "Network"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 2003,
+   "members": [],
+   "version": 1,
+   "tags": {
+    "type": "route_master",
+    "route_master": "ferry",
+    "name": "Ferry without routes"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 3000,
+   "members": [
+    {
+     "type": "node",
+     "ref": 2,
+     "role": "stop"
+    },
+    {
+     "type": "node",
+     "ref": 11,
+     "role": "platform"
+    },
+    {
+     "type": "node",
+     "ref": 12,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 101,
+     "role": ""
+    },
+    {
+     "type": "way",
+     "ref": 102,
+     "role": ""
+    },
+    {
+     "type": "relation",
+     "ref": 4000,
+     "role": ""
+    }
+   ],
+   "version": 1,
+   "tags": {
+    "type": "public_transport",
+    "public_transport": "stop_area",
+    "name": "A",
+    "ref": "A1"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 3001,
+   "members": [
+    {
+     "type": "node",
+     "ref": 13,
+     "role": ""
+    }
+   ],
+   "version": 1,
+   "tags": {
+    "public_transport": "stop_area"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 3002,
+   "members": [
+    {
+     "type": "node",
+     "ref": 99,
+     "role": "platform"
+    }
+   ],
+   "version": 1,
+   "tags": {
+    "type": "public_transport",
+    "public_transport": "stop_area",
+    "name": "Not of a route"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 4000,
+   "members": [
+    {
+     "type": "way",
+     "ref": 103,
+     "role": "outer"
+    },
+    {
+     "type": "way",
+     "ref": 104,
+     "role": "outer"
+    }
+   ],
+   "version": 1,
+   "tags": {
+    "type": "multipolygon",
+    "public_transport": "station",
+    "name": "Station area"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 4001,
+   "members": [
+    {
+     "type": "way",
+     "ref": 103,
+     "role": "outer"
+    },
+    {
+     "type": "way",
+     "ref": 104,
+     "role": "outer"
+    }
+   ],
+   "version": 1,
+   "tags": {
+    "type": "multipolygon",
+    "public_transport": "station",
+    "name": "Not of a stop area"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 5000,
+   "members": [
+    {
+     "type": "relation",
+     "ref": 3000,
+     "role": ""
+    },
+    {
+     "type": "relation",
+     "ref": 3001,
+     "role": ""
+    }
+   ],
+   "version": 1,
+   "tags": {
+    "type": "public_transport",
+    "public_transport": "stop_area_group",
+    "name": "A and B"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 5001,
+   "members": [
+    {
+     "type": "relation",
+     "ref": 3000,
+     "role": "main"
+    },
+    {
+     "type": "node",
+     "ref": 12,
+     "role": ""
+    }
+   ],
+   "version": 1,
+   "tags": {
+    "public_transport": "stop_area_group"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 5002,
+   "members": [
+    {
+     "type": "relation",
+     "ref": 3002,
+     "role": ""
+    },
+    {
+     "type": "relation",
+     "ref": 4001,
+     "role": ""
+    }
+   ],
+   "version": 1,
+   "tags": {
+    "type": "public_transport",
+    "public_transport": "stop_area_group",
+    "name": "Not of a route"
+   }
+  }
+ ]
+}

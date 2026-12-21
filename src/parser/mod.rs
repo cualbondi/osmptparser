@@ -6,11 +6,16 @@ extern crate osm_pbf_iter;
 use std::io::{self, Write};
 pub mod checker;
 mod converter;
+pub mod entity_checker;
+mod linked;
 pub mod options;
 mod osm;
+pub mod output;
 pub mod parse_status;
 pub mod relation;
 pub mod report;
+#[cfg(all(feature = "sqlite", not(target_arch = "wasm32")))]
+mod sqlite;
 
 use std::collections::HashMap;
 use std::fmt;
@@ -32,8 +37,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 #[cfg(not(target_arch = "wasm32"))]
 use std::{io::BufReader, sync::RwLock, thread};
 
+use linked::Linked;
 use options::Options;
-use relation::{Area, Member, Node, PublicTransport, Relation, RouteMaster, Tags, Way};
+use relation::{Area, Member, Node, PublicTransport, Relation, Tags, Way};
 use report::OsmType;
 
 /// Progress logging to stderr, silenced unless the `OSMSM_VERBOSE` env var is set.
@@ -91,8 +97,6 @@ const RELATIONS: u32 = 4;
 type WayIdsSet = FxHashSet<u64>;
 #[cfg(not(target_arch = "wasm32"))]
 type NodeIdsSet = FxHashSet<u64>;
-/// the route_master relations by the id of each of their relation members
-type RouteMasters = FxHashMap<u64, Vec<RouteMaster>>;
 
 /// One accepted value of a filter condition (the part after `=`, split by `,`)
 struct ConditionValue {
@@ -118,8 +122,10 @@ struct MessageRelations {
     relations: Vec<RelationData>,
     stop_ids: NodeIdsSet,
     way_ids: WayIdsSet,
-    /// the `type=route_master` relations each relation is a member of
-    route_masters: RouteMasters,
+    /// the relations that can be linked to the routes
+    linked: Vec<RelationData>,
+    /// `route=*` of the `type=route` relations
+    route_modes: FxHashMap<u64, Option<String>>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -164,8 +170,8 @@ pub struct Parser {
     relations_ways: FxHashMap<u64, WayData>,
     ways: Vec<WayData>,
     nodes: FxHashMap<u64, NodeData>,
-    /// the `type=route_master` relations each relation is a member of
-    route_masters: RouteMasters,
+    /// what is linked to the relations: route masters, stop areas, stations
+    linked: Linked,
     options: Options,
     cpus: usize,
 }
@@ -273,6 +279,41 @@ impl Parser {
             }
         }
         map
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn relation_data(relation: &PbfRelation) -> RelationData {
+        let mut rd = RelationData {
+            id: relation.id,
+            tags: Arc::new(
+                relation
+                    .tags()
+                    .map(|t| (t.0.to_string(), t.1.to_string()))
+                    .collect(),
+            ),
+            info: Arc::new(Self::info_map(relation.info.as_ref())),
+            ways: Vec::new(),
+            stops: Vec::new(),
+            members: Vec::new(),
+        };
+        for (role, id, member_type) in relation.members() {
+            rd.members.push(Member {
+                osm_type: match member_type {
+                    RelationMemberType::Node => OsmType::Node,
+                    RelationMemberType::Way => OsmType::Way,
+                    RelationMemberType::Relation => OsmType::Relation,
+                },
+                id,
+                role: role.to_string(),
+            });
+            if member_type == RelationMemberType::Way {
+                rd.ways.push((id, role.to_string()));
+            }
+            if member_type == RelationMemberType::Node {
+                rd.stops.push((id, role.to_string()));
+            }
+        }
+        rd
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -407,7 +448,7 @@ impl Parser {
     /// `options.modes` are the `route=*` values loaded; the rest of `options` is what
     /// `get_public_transports` checks and converts
     pub fn new_ptv2(pbf_filename: &str, cpus: usize, options: &Options) -> io::Result<Self> {
-        let mut parser = Self::new(pbf_filename, cpus, Self::ptv2_filters(options))?;
+        let mut parser = Self::open(pbf_filename, cpus, Self::ptv2_filters(options), true)?;
         parser.options = options.clone();
         Ok(parser)
     }
@@ -432,17 +473,27 @@ impl Parser {
     ///
     /// the file can also be OSM JSON or OSM XML, see `new_from_str`
     pub fn new(pbf_filename: &str, cpus: usize, filters: String) -> io::Result<Self> {
+        Self::open(pbf_filename, cpus, filters, false)
+    }
+
+    /// `new`, loading what is linked to the relations as well when they are `ptv2` routes
+    fn open(pbf_filename: &str, cpus: usize, filters: String, ptv2: bool) -> io::Result<Self> {
         let mut start = [0; 64];
         let read = ReadFull(File::open(pbf_filename)?).read(&mut start)?;
         if osm::is_text(&start[..read]) {
             let data = std::fs::read_to_string(pbf_filename)?;
-            return Self::new_from_str(&data, cpus, filters);
+            return Self::from_str(&data, cpus, filters, ptv2);
         }
-        Self::new_from_pbf(pbf_filename, cpus, filters)
+        Self::new_from_pbf(pbf_filename, cpus, filters, ptv2)
     }
 
     #[cfg(target_arch = "wasm32")]
-    fn new_from_pbf(_pbf_filename: &str, _cpus: usize, _filters: String) -> io::Result<Self> {
+    fn new_from_pbf(
+        _pbf_filename: &str,
+        _cpus: usize,
+        _filters: String,
+        _ptv2: bool,
+    ) -> io::Result<Self> {
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "pbf files are not supported in wasm",
@@ -450,12 +501,17 @@ impl Parser {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn new_from_pbf(pbf_filename: &str, cpus: usize, filters: String) -> io::Result<Self> {
+    fn new_from_pbf(
+        pbf_filename: &str,
+        cpus: usize,
+        filters: String,
+        ptv2: bool,
+    ) -> io::Result<Self> {
         let mut relations = Vec::new() as Vec<RelationData>;
         let mut ways = Vec::new() as Vec<WayData>;
         let mut relations_ways = FxHashMap::default() as FxHashMap<u64, WayData>;
         let mut nodes = FxHashMap::default() as FxHashMap<u64, NodeData>;
-        let mut route_masters = RouteMasters::default();
+        let linked;
         let way_ids = Arc::new(RwLock::new(FxHashSet::default() as WayIdsSet));
         let node_ids = Arc::new(RwLock::new(FxHashSet::default() as NodeIdsSet));
         let filters_arc = Arc::new(Self::parse_filters(&filters));
@@ -473,64 +529,23 @@ impl Parser {
                     let primitive_block = PrimitiveBlock::parse(data);
                     Self::for_each_primitive(&primitive_block, data, RELATIONS, |primitive| {
                         if let Primitive::Relation(relation) = primitive {
-                            if relation.tags().any(|t| t == ("type", "route_master")) {
-                                let master = RouteMaster {
-                                    id: relation.id,
-                                    tags: Arc::new(
-                                        relation
-                                            .tags()
-                                            .map(|t| (t.0.to_string(), t.1.to_string()))
-                                            .collect(),
-                                    ),
-                                };
-                                let routes = relation
-                                    .members()
-                                    .filter(|m| m.2 == RelationMemberType::Relation);
-                                for route in routes {
-                                    let masters = state.route_masters.entry(route.1).or_default();
-                                    masters.push(master.clone());
-                                }
+                            if linked::kind(relation.tags(), ptv2).is_some() {
+                                state.linked.push(Self::relation_data(&relation));
+                            }
+                            if ptv2 {
+                                let is_route = relation.tags().any(|t| t == ("type", "route"));
+                                let mode = relation.tags().find(|t| t.0 == "route");
+                                let mode = mode.map_or("", |t| t.1).to_string();
+                                let mode = is_route.then_some(mode);
+                                state.route_modes.insert(relation.id, mode);
                             }
                             if Self::matches_conditions(|| relation.tags(), filters_local.as_ref())
                             {
-                                let info = Self::info_map(relation.info.as_ref());
-                                // condicion para saber si esta relation es un public transport
-                                let mut rd = RelationData {
-                                    id: relation.id,
-                                    tags: Arc::new(
-                                        relation
-                                            .tags()
-                                            .map(|t| (t.0.to_string(), t.1.to_string()))
-                                            .collect(),
-                                    ),
-                                    info: Arc::new(info),
-                                    ways: Vec::new(),
-                                    stops: Vec::new(),
-                                    members: Vec::new(),
-                                };
-                                for (role, id, member_type) in relation.members() {
-                                    rd.members.push(Member {
-                                        osm_type: match member_type {
-                                            RelationMemberType::Node => OsmType::Node,
-                                            RelationMemberType::Way => OsmType::Way,
-                                            RelationMemberType::Relation => OsmType::Relation,
-                                        },
-                                        id,
-                                        role: role.to_string(),
-                                    });
-                                    if member_type == RelationMemberType::Way {
-                                        rd.ways.push((id, role.to_string()));
-                                        state.way_ids.insert(id);
-                                    }
-                                    if member_type == RelationMemberType::Node {
-                                        rd.stops.push((id, role.to_string()));
-                                        state.stop_ids.insert(id);
-                                    }
-                                }
+                                let rd = Self::relation_data(&relation);
                                 if !rd.ways.is_empty() {
+                                    state.way_ids.extend(rd.ways.iter().map(|w| w.0));
+                                    state.stop_ids.extend(rd.stops.iter().map(|s| s.0));
                                     state.relations.push(rd);
-                                } else {
-                                    // println!("WARNING: relation has no ways 'https://www.openstreetmap.org/relation/{:?}'", relation.id);
                                 }
                             }
                         }
@@ -541,17 +556,21 @@ impl Parser {
             // reduce / join all data from workers into one structure
             let mut node_ids_write = node_ids.write().unwrap();
             let mut way_ids_write = way_ids.write().unwrap();
+            let mut candidates = Vec::new();
+            let mut route_modes = FxHashMap::default();
             for worker_data in worker_results {
                 relations.extend(worker_data.relations);
-                for (route, masters) in worker_data.route_masters {
-                    route_masters.entry(route).or_default().extend(masters);
-                }
+                candidates.extend(worker_data.linked);
+                route_modes.extend(worker_data.route_modes);
                 node_ids_write.extend(worker_data.stop_ids);
                 way_ids_write.extend(worker_data.way_ids);
             }
+            relations.sort_by_key(|r| r.id);
+            linked = Linked::new(&relations, candidates, route_modes);
+            node_ids_write.extend(linked.node_ids());
+            way_ids_write.extend(linked.way_ids());
             drop(node_ids_write);
             drop(way_ids_write);
-            relations.sort_by_key(|r| r.id);
             progress!("found {}\n", relations.len());
         }
 
@@ -584,7 +603,14 @@ impl Parser {
                                                 .map(|t| (t.0.to_string(), t.1.to_string()))
                                                 .collect(),
                                         ),
-                                        info: Arc::new(HashMap::new()),
+                                        // only the stations have their metadata in the output
+                                        info: Arc::new(
+                                            if way.tags().any(|t| t == linked::STATION) {
+                                                Self::info_map(way.info.as_ref())
+                                            } else {
+                                                HashMap::new()
+                                            },
+                                        ),
                                         nodes: way.refs().map(|id| id as u64).collect(),
                                     },
                                 );
@@ -679,7 +705,7 @@ impl Parser {
             relations_ways,
             ways,
             nodes,
-            route_masters,
+            linked,
             options: Options::default(),
             cpus,
         })
@@ -715,6 +741,8 @@ impl Parser {
                     .collect(),
                 checker,
                 converter,
+                route_master_ids: r.route_masters.iter().map(|m| m.id).collect(),
+                stop_area_ids: r.stop_area_ids,
             }
         })
     }
@@ -860,6 +888,7 @@ impl Parser {
 
     /// Builds the Relation providing relationdata internal cache
     fn get_relation_from(&self, relation_data: &RelationData) -> Relation {
+        let masters = self.linked.masters_of(relation_data.id);
         Relation {
             id: relation_data.id,
             tags: relation_data.tags.clone(),
@@ -878,15 +907,9 @@ impl Parser {
                 .collect(),
             stops: self.build_member_nodes(&relation_data.stops),
             members: relation_data.members.clone(),
-            in_route_master: self.route_masters.contains_key(&relation_data.id),
-            route_masters: self.route_masters.get(&relation_data.id).map_or_else(
-                Vec::new,
-                |masters| {
-                    let mut masters = masters.clone();
-                    masters.sort_by_key(|m| m.id);
-                    masters
-                },
-            ),
+            in_route_master: !masters.is_empty(),
+            route_masters: masters,
+            stop_area_ids: self.linked.stop_areas_of(relation_data.id),
         }
     }
 

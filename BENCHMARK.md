@@ -1,13 +1,13 @@
 # Benchmark
 
-This page compares the time and memory that osmptparser v5 (the native build and the WebAssembly build) and four other OpenStreetMap public transport checkers need to check every route in the same data, and the number of findings they report. A separate section, [Comparison of checks](#comparison-of-checks), compares the rules of the tools.
+This page compares the time and memory that osmptparser v6 (the native build and the WebAssembly build) and four other OpenStreetMap public transport checkers need to check every route in the same data, and the number of findings they report. A separate section, [Comparison of checks](#comparison-of-checks), compares the rules of the tools.
 
 | Compared with | osmptparser is faster by | osmptparser uses this share of its memory | osmptparser implements this share of its PTv2 checks |
 |---|---:|---:|---:|
-| [JOSM validator](https://github.com/JOSM/josm) | 9.7× | 27% | 8/8 (100%) |
-| [PTNA](https://github.com/osm-ToniE/ptna) | 42× | 25% | 54/60 (90%) |
-| [pt_assistant](https://github.com/JOSM/pt_assistant) | 87× | 11% | 7/8 (88%) |
-| [Osmose](https://github.com/osmose-qa/osmose-backend) | 488× | not measured | 5/6 (83%) |
+| [JOSM validator](https://github.com/JOSM/josm) | 8.0× | 32% | 8/8 (100%) |
+| [PTNA](https://github.com/osm-ToniE/ptna) | 35× | 30% | 60/60 (100%) |
+| [pt_assistant](https://github.com/JOSM/pt_assistant) | 74× | 12% | 8/8 (100%) |
+| [Osmose](https://github.com/osmose-qa/osmose-backend) | 409× | not measured | 6/6 (100%) |
 
 The speed column divides the average [routes per second](#routes-per-second) of the native osmptparser build by the average of the other tool. The memory column divides the average [peak memory](#peak-memory) of the native build by the average of the other tool. Both averages are over the four datasets, or over the three cities for pt_assistant, which has no Argentina result. The last column is not measured: it comes from the [comparison of checks](#compatibility), a reading of the source of each tool.
 
@@ -17,8 +17,8 @@ On these datasets osmptparser is the fastest of the five tools. The tools do not
 
 | Tool | Version | What ran |
 |---|---|---|
-| [osmptparser](https://github.com/cualbondi/osmptparser) | v5.0.0, release build of this branch | `osmptparser <pbf> -p`: default options, checker and converter, GeoJSON written to a file |
-| osmptparser, wasm in Chrome | v5.0.0, `wasm-pack build --release --target web`, headless Chrome 156 | `ptv2(text, "")` on the text of the XML route extract, on one thread |
+| [osmptparser](https://github.com/cualbondi/osmptparser) | v6.0.0, release build of this branch | `osmptparser <pbf> -p`: default options, checker and converter, grouped JSON written to a file |
+| osmptparser, wasm in Chrome | v6.0.0, `wasm-pack build --release --target web`, headless Chrome 156 | `ptv2(text, "")` on the text of the XML route extract, on one thread |
 | [JOSM validator](https://josm.openstreetmap.de/) | JOSM 19700, OpenJDK 17.0.21 | The `PublicTransportRouteTest` and `RelationChecker` tests, on every relation |
 | [PTNA](https://github.com/osm-ToniE/ptna) | commit `d7d174a` (2026-12-09), Perl 5.34 | `ptna-routes.pl` with the checks listed in [Commands](#commands), without a routes CSV |
 | [pt_assistant](https://github.com/JOSM/pt_assistant) | plugin version 916, commit `e1338e4`, on JOSM 19700 | `PTAssistantValidatorTest`, on every relation |
@@ -47,7 +47,7 @@ Bounding boxes (west, south, east, north): La Plata `-58.20,-35.05,-57.80,-34.80
   - osmptparser read the PBF.
   - PTNA, the JOSM validator and pt_assistant read an OSM XML extract of the route and route_master relations with their members, made with `osmium tags-filter`. The time to make it is in [Input preparation](#end-to-end), not in the wall time table.
   - Osmose imported the whole PBF into PostGIS. The import time is in [Input preparation](#end-to-end), not in the wall time table.
-- **wasm in Chrome:** the page fetches the XML route extract, then calls `ptv2` three times, in three fresh browser profiles. The time is the median of the six second and third calls, measured with `performance.now()`. It excludes starting the browser, loading the module (about 10 ms), fetching the file and `JSON.parse` of the result. The first call of a page is slower (0.63, 0.79, 2.62 and 15.6 s) while Chrome is still optimizing the module. Memory is the size of the module's linear memory after the calls, not a resident set size.
+- **wasm in Chrome:** the page fetches the XML route extract, then calls `ptv2` three times, in three fresh browser profiles. The time is the median of the six second and third calls, measured with `performance.now()`. It excludes starting the browser, loading the module (about 10 ms), fetching the file and `JSON.parse` of the result. The first call of a page is slower (0.89, 1.48, 6.72 and 33.3 s) while Chrome is still optimizing the module. Memory is the size of the module's linear memory after the calls, not a resident set size.
 - **JOSM and pt_assistant:** JOSM has no command that runs only chosen validator tests, so a 60-line Java harness loads the XML with JOSM's `OsmReader` and calls the tests directly, without the GUI. The time includes JVM start and loading the file. The JVM ran with `-Xmx16g`.
 
 ## Results
@@ -60,8 +60,8 @@ Seconds, median of three runs.
 
 | Tool | La Plata | Rosario | Córdoba | Argentina |
 |---|---:|---:|---:|---:|
-| osmptparser v5 | 0.10 | 0.11 | 0.24 | 2.86 |
-| osmptparser v5, wasm in Chrome | 0.45 | 0.63 | 2.42 | 14.3 |
+| osmptparser v6 | 0.10 | 0.15 | 0.36 | 3.90 |
+| osmptparser v6, wasm in Chrome | 0.75 | 1.32 | 6.50 | 32.5 |
 | JOSM validator | 2.10 | 2.20 | 2.66 | 10.4 |
 | PTNA | 3.96 | 5.23 | 13.1 | 96.5 |
 | pt_assistant | 7.61 | 6.93 | 71.0 | n/a |
@@ -73,12 +73,12 @@ The same medians as a multiple of the osmptparser time:
 
 | Tool | La Plata | Rosario | Córdoba | Argentina |
 |---|---:|---:|---:|---:|
-| osmptparser v5 | 1.0× | 1.0× | 1.0× | 1.0× |
-| osmptparser v5, wasm in Chrome | 4.5× | 5.7× | 10× | 5.0× |
-| JOSM validator | 21× | 20× | 11× | 3.6× |
-| PTNA | 40× | 48× | 54× | 34× |
-| pt_assistant | 76× | 63× | 296× | n/a |
-| Osmose | 300× | 654× | 2,073× | 640× |
+| osmptparser v6 | 1.0× | 1.0× | 1.0× | 1.0× |
+| osmptparser v6, wasm in Chrome | 7.5× | 8.8× | 18× | 8.3× |
+| JOSM validator | 21× | 15× | 7.4× | 2.7× |
+| PTNA | 40× | 35× | 36× | 25× |
+| pt_assistant | 76× | 46× | 197× | n/a |
+| Osmose | 300× | 479× | 1,381× | 469× |
 
 ### End to end
 
@@ -88,8 +88,8 @@ Wall seconds from the PBF to the result: the median check time plus the preparat
 
 | Tool | La Plata | Rosario | Córdoba | Argentina |
 |---|---:|---:|---:|---:|
-| osmptparser v5 | 0.10 | 0.11 | 0.24 | 2.86 |
-| osmptparser v5, wasm in Chrome | 1.86 | 2.20 | 4.08 | 19.9 |
+| osmptparser v6 | 0.10 | 0.15 | 0.36 | 3.90 |
+| osmptparser v6, wasm in Chrome | 2.16 | 2.89 | 8.16 | 38.0 |
 | JOSM validator | 3.51 | 3.77 | 4.32 | 15.9 |
 | PTNA | 5.37 | 6.80 | 14.7 | 102 |
 | pt_assistant | 9.02 | 8.50 | 72.7 | n/a |
@@ -114,8 +114,8 @@ Route relations in the dataset divided by the median wall time.
 
 | Tool | La Plata | Rosario | Córdoba | Argentina |
 |---|---:|---:|---:|---:|
-| osmptparser v5 | 2,740 | 1,455 | 1,317 | 1,422 |
-| osmptparser v5, wasm in Chrome | 609 | 254 | 131 | 284 |
+| osmptparser v6 | 2,740 | 1,067 | 878 | 1,044 |
+| osmptparser v6, wasm in Chrome | 365 | 121 | 49 | 125 |
 | JOSM validator | 130 | 73 | 119 | 391 |
 | PTNA | 69 | 31 | 24 | 42 |
 | pt_assistant | 36 | 23 | 4 | n/a |
@@ -129,8 +129,8 @@ Peak resident set size in MB, median of three runs. For the wasm row, the linear
 
 | Tool | La Plata | Rosario | Córdoba | Argentina |
 |---|---:|---:|---:|---:|
-| osmptparser v5 | 36 | 52 | 87 | 544 |
-| osmptparser v5, wasm in Chrome | 73 | 97 | 198 | 1,750 |
+| osmptparser v6 | 42 | 58 | 91 | 668 |
+| osmptparser v6, wasm in Chrome | 61 | 98 | 198 | 1,450 |
 | JOSM validator | 340 | 355 | 578 | 1,400 |
 | PTNA | 143 | 159 | 339 | 2,245 |
 | pt_assistant | 508 | 445 | 602 | n/a |
@@ -145,37 +145,71 @@ The number of findings each tool reported. The tools check different things and 
 
 | Tool | La Plata | Rosario | Córdoba | Argentina |
 |---|---:|---:|---:|---:|
-| osmptparser v5 | 1,058 | 286 | 1,030 | 12,795 |
-| osmptparser v5, wasm in Chrome | 1,058 | 286 | 1,030 | 12,795 |
+| osmptparser v6 | 1,249 | 1,491 | 1,038 | 24,317 |
+| osmptparser v6, wasm in Chrome | 1,062 | 292 | 1,029 | 12,954 |
 | JOSM validator | 329 | 243 | 334 | 5,271 |
 | PTNA | 1,279 | 60 | 765 | 10,812 |
 | pt_assistant | 1,001 | 271 | 531 | n/a |
 | Osmose | 856 | 419 | 3,372 | n/a |
 
-- **osmptparser:** checks with status `warning` or `error`. One check counts once per route, however many members it concerns. These counts are from the current branch (36 checks), not from the v5.0.0 build (27 checks) that the time and memory tables measured.
-- **wasm:** the same checker code as the native build, so the same findings.
+- **osmptparser:** checks with status `warning` or `error` across all 59 checks (38 on routes plus 21 on linked route masters, stop areas, stations and stop area groups). One check counts once per entity, however many members it concerns.
+- **wasm:** the same checker code as the native build; because the XML route extract contains only `route` and `route_master` relations (no `stop_area` relations), its counts cover routes and route masters.
 - **JOSM validator:** errors of the two tests. `RelationChecker` reports "Route scheme is unspecified" on nearly every route, also on routes that have `public_transport:version=2`: it does so when no relation preset matches, and the harness does not load JOSM's presets.
 - **PTNA:** lines in the issues column of the HTML report.
 - **pt_assistant:** errors of the validator test.
 - **Osmose:** `<error>` elements in the analyser's XML result. The Argentina result file was not kept.
 
-osmptparser checker results per dataset, by the `category` of the check (`ptv2`: the rule is in the PTv2 proposal, `custom`: it is not) and its status. Each route gets 18 PTv2 checks and 18 custom checks.
+osmptparser v6.0.0 route checker results per dataset, by the `category` of the check (`ptv2`: the rule is in the PTv2 proposal, `custom`: it is not) and its status. Each route gets 18 PTv2 checks and 20 custom checks.
 
 | Dataset | Routes | PTv2 `error` | PTv2 `warning` | PTv2 `info` | Custom `error` | Custom `warning` | Custom `info` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| La Plata | 274 | 18 | 789 | 0 | 0 | 251 | 593 |
-| Rosario | 160 | 27 | 245 | 0 | 0 | 14 | 244 |
-| Córdoba | 316 | 12 | 988 | 0 | 0 | 30 | 950 |
-| Argentina | 4,068 | 405 | 9,797 | 0 | 55 | 2,538 | 8,345 |
+| La Plata | 274 | 18 | 789 | 0 | 0 | 251 | 861 |
+| Rosario | 160 | 27 | 245 | 0 | 0 | 14 | 371 |
+| Córdoba | 316 | 5 | 987 | 0 | 0 | 29 | 1,262 |
+| Argentina | 4,070 | 400 | 9,782 | 0 | 52 | 2,548 | 11,946 |
+| Spain | 9,176 | 558 | 17,063 | 0 | 145 | 1,606 | 25,637 |
 
 | Dataset | Routes | Routes with an error | Routes with warnings only | Routes with neither | Checks `ok` | Checks `skipped` |
 |---|---:|---:|---:|---:|---:|---:|
-| La Plata | 274 | 18 | 256 | 0 | 7,954 | 259 |
-| Rosario | 160 | 27 | 133 | 0 | 5,200 | 30 |
-| Córdoba | 316 | 11 | 305 | 0 | 8,752 | 644 |
-| Argentina | 4,068 | 399 | 3,471 | 198 | 119,164 | 6,144 |
+| La Plata | 274 | 18 | 256 | 0 | 8,234 | 259 |
+| Rosario | 160 | 27 | 133 | 0 | 5,393 | 30 |
+| Córdoba | 316 | 5 | 311 | 0 | 9,111 | 614 |
+| Argentina | 4,070 | 399 | 3,471 | 200 | 123,826 | 6,106 |
+| Spain | 9,176 | 597 | 7,854 | 725 | 293,943 | 9,736 |
 
-The wasm build gives the same counts as the native build in every cell of both tables. For this count it ran in Node 22, not in Chrome, on the XML route extracts.
+### v6.0.0
+
+`osmptparser` v6.0.0 (`-p`, default grouped JSON written to a file) on the same 8 vCPU Intel Xeon / 31 GB RAM machine, median of three runs per dataset, using Geofabrik Argentina (439.4 MB) and Spain (1,513.8 MB) extracts with data up to 2026-12-20T21:21:20Z plus the three city extracts above.
+
+| Dataset | PBF MB | Routes | Wall s | Routes/s | Peak RSS MB | JSON MB |
+|---|---:|---:|---:|---:|---:|---:|
+| La Plata | 4.4 | 274 | 0.10 | 2,740 | 42 | 7.7 |
+| Rosario | 6.9 | 160 | 0.15 | 1,067 | 58 | 8.6 |
+| Córdoba | 7.9 | 316 | 0.36 | 878 | 91 | 21.8 |
+| Argentina | 439.4 | 4,070 | 3.90 | 1,044 | 668 | 195.7 |
+| Spain | 1,513.8 | 9,176 | 12.69 | 723 | 1,786 | 436.6 |
+
+Linked entities parsed and findings (`warning` + `error`) reported by v6.0.0:
+
+| Dataset | Routes | Route masters | Stop areas | Stations | Stop area groups | Route findings | Linked findings | Total findings |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| La Plata | 274 | 25 | 183 | 17 | 0 | 1,058 | 191 | 1,249 |
+| Rosario | 160 | 67 | 1,197 | 2 | 1 | 286 | 1,205 | 1,491 |
+| Córdoba | 316 | 7 | 9 | 9 | 0 | 1,021 | 17 | 1,038 |
+| Argentina | 4,070 | 770 | 10,791 | 591 | 17 | 12,782 | 11,535 | 24,317 |
+| Spain | 9,176 | 3,598 | 8,126 | 1,733 | 206 | 19,372 | 9,079 | 28,451 |
+
+### Output formats
+
+One run per format of `osmptparser` v6.0.0 (`--filter-ptv2 --format <fmt>`) on the 2026-12-20 Argentina (439.4 MB) and Spain (1,513.8 MB) extracts on the same benchmark machine.
+
+| Format | Argentina Wall s | Argentina RSS MB | Argentina File MB | Spain Wall s | Spain RSS MB | Spain File MB |
+|---|---:|---:|---:|---:|---:|---:|
+| `json` | 3.50 | 666 | 195.7 | 10.63 | 1,790 | 436.6 |
+| `ndjson` | 3.79 | 666 | 195.9 | 10.92 | 1,794 | 436.9 |
+| `msgpack` | 3.59 | 666 | 136.4 | 12.32 | 1,794 | 306.1 |
+| `msgpack --layout flat` | 3.28 | 666 | 136.7 | 12.50 | 1,802 | 306.4 |
+| `sqlite` | 5.41 | 655 | 161.1 | 15.99 | 1,798 | 327.2 |
 
 ## What the numbers do not show
 
@@ -248,11 +282,13 @@ The number of checks of each tool per category, and how many of them osmptparser
 
 | Tool | PTv2 checks | PTv2 implemented | Custom checks | Custom implemented | All checks | All implemented | Of which ☑️ | Of which ≈ |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| osmptparser | 18 | | 18 | | 36 | | | |
+| osmptparser | 34 | | 25 | | 59 | | | |
 | JOSM validator | 8 | **8/8 (100%)** | 5 | **3/5 (60%)** | 13 | **11/13 (85%)** | 2 | 2 |
-| pt_assistant | 8 | **7/8 (88%)** | 13 | **8/13 (62%)** | 21 | **15/21 (71%)** | 1 | 1 |
-| Osmose | 6 | **5/6 (83%)** | 6 | **6/6 (100%)** | 12 | **11/12 (92%)** | 3 | 2 |
-| PTNA | 60 | **54/60 (90%)** | 127 | **46/127 (36%)** | 187 | **100/187 (53%)** | 0 | 10 |
+| pt_assistant | 8 | **8/8 (100%)** | 13 | **9/13 (69%)** | 21 | **17/21 (81%)** | 2 | 2 |
+| Osmose | 6 | **6/6 (100%)** | 6 | **6/6 (100%)** | 12 | **12/12 (100%)** | 3 | 2 |
+| PTNA | 60 | **60/60 (100%)** | 127 | **47/127 (37%)** | 187 | **107/187 (57%)** | 0 | 10 |
+
+The osmptparser row counts the 38 checks of a route and the 21 of what is linked to it: 6 of a route_master, 7 of a stop area, 4 of a station and 4 of a stop area group.
 
 Most of the PTNA custom checks that osmptparser lacks are not about one route: they compare with a list of expected routes, check tag syntax, `gtfs:*` tags, the route_master or `route_ref` on stops.
 
@@ -281,7 +317,7 @@ Most of the PTNA custom checks that osmptparser lacks are not about one route: t
 | ❌ | 1702 Empty role found when expecting one of ... | not applicable: an empty role is the itinerary in PTv2 |
 | ❌ | 1710 Relations build circular dependencies | not added: generic OSM validation, a route has no relation itinerary members |
 
-#### pt_assistant: PTv2 checks (7/8 (88%) implemented)
+#### pt_assistant: PTv2 checks (8/8 (100%) implemented)
 
 | | Check | osmptparser check, or why not |
 |---|---|---|
@@ -292,9 +328,9 @@ Most of the PTNA custom checks that osmptparser lacks are not about one route: t
 | ✔️ | 37041 Route should start and end with a stop_position | `route_ends_at_stops`, `has_stops` |
 | ✔️ | 37043 Relation member roles | `member_roles`, `member_types` |
 | ☑️ | 37051 Stop_position is not part of a way | `stops_on_ways`; pt_assistant looks at every `public_transport=stop_position` node of the data, in a route or not, and reports it when it is a node of no road or railway at all; osmptparser reports a stop of a route that is not a node of a way of that route |
-| ❌ | 37062/37063 Stop area relation has no stop position / no platform | not added: a check of stop_area relations, same reason |
+| ☑️ | 37062/37063 Stop area relation has no stop position / no platform | `has_stop_position`, `has_platform` of the stop area; for the stop areas of a stop or platform of a route. pt_assistant checks every stop area relation of the data, and only with `pt_assistant.stop-area-tests` on |
 
-#### pt_assistant: custom checks (8/13 (62%) implemented)
+#### pt_assistant: custom checks (9/13 (69%) implemented)
 
 | | Check | osmptparser check, or why not |
 |---|---|---|
@@ -306,24 +342,24 @@ Most of the PTNA custom checks that osmptparser lacks are not about one route: t
 | ✔️ | 37052 Platform should not be part of a way | `platforms_off_ways` |
 | ✔️ | 37053 Stop not served | `stops_near_route`; stricter: pt_assistant reports a stop (its platform, its stop_position or both) when no way of the route has a node within about 400 m of it (a box that grows to 0.004°); a stop_position that is near the route but not on one of its ways is not reported. osmptparser reports at 50 m |
 | ≈ | 37054 Problem in the route segment (stop-by-stop) | `ways_connected`, `ways_sorted`, `oneway_direction`, `stops_order`; pt_assistant reports the broken segment between two stops; osmptparser reports the cause on the whole route |
-| ❌ | 37061 Stop position or platform is not part of a stop area relation | not added: needs more than the route: `public_transport=stop_area` relations, which osmptparser does not load. Off by default in pt_assistant (`pt_assistant.stop-area-tests`) |
-| ❌ | 37064 Route relations of stop position and platform in a stop area differ | not added: same reason |
+| ≈ | 37064 Route relations of stop position and platform in a stop area differ | `routes_consistent` of the stop area; it compares the routes of the output, and does not report a stop area with stop positions in routes and no platform in any, which pt_assistant does |
+| ❌ | 37061 Stop position or platform is not part of a stop area relation | not added: stop areas are optional in the proposal, and most stops have none. Off by default in pt_assistant (`pt_assistant.stop-area-tests`) |
 | ❌ | 37065 Route ref (`route_ref`) of the stop does not match the routes | not added: needs more than the route: all the routes that serve the stop |
 | ❌ | 37070-37072 GPX itinerary and stops | out of scope: compares with a GPX track loaded in the editor |
 | ❌ | 37073-37075 GTFS stops missing, extra or in another order | out of scope: compares with a GTFS feed loaded in the editor |
 
 Not counted: codes 3701 (a gap in the route) and 3702 (two route relations with identical members) of `BicycleFootRouteValidatorTest`, another validator test of the plugin, which the benchmark did not run. It checks bicycle, foot and horse routes, not public transport routes.
 
-#### Osmose: PTv2 checks (5/6 (83%) implemented)
+#### Osmose: PTv2 checks (6/6 (100%) implemented)
 
 | | Check | osmptparser check, or why not |
 |---|---|---|
 | ✔️ | 4: Public transport relation route not in route_master relation | `route_master` |
 | ✔️ | 9: The stop is not part of a way | `stops_on_ways` |
+| ✔️ | 3: Non route relation member in route_master relation | `member_types`, `member_relations` of the route_master |
 | ☑️ | 7: The stop_position is not part of a way | `stops_on_ways`; when the stop is a member of the route |
 | ☑️ | 10: Stop position without platform nor bus stop | `stop_platform_pairs`, `stop_platform_pairs_near`; within a route; Osmose looks for any platform near any stop position of the database, member of a route or not |
 | ≈ | 11: The stops may not be in the right order | `platforms_order`; less strict than Osmose on purpose: Osmose projects each platform on the nearest point of the whole route, so it flags platforms of routes that drive a street out and back; osmptparser reports a platform only when it is wrong on every pass |
-| ❌ | 3: Non route relation member in route_master relation | not added: a check of the route_master relation itself; osmptparser reports per route |
 
 #### Osmose: custom checks (6/6 (100%) implemented)
 
@@ -336,7 +372,7 @@ Not counted: codes 3701 (a gap in the route) and 3702 (two route relations with 
 | ☑️ | 6: The bus stop is part of a way, it should have public_transport=stop_position tag | `platforms_off_ways`, `stop_tags`; when the node is a member of the route; Osmose scans every `highway=bus_stop` node of the database |
 | ≈ | 12: The platform is not on the right side of the road | `platforms_side`; less strict than Osmose on purpose: Osmose projects each platform on the nearest point of the whole route, so it flags platforms of routes that drive a street out and back; osmptparser reports a platform only when it is wrong on every pass |
 
-#### PTNA: PTv2 checks (54/60 (90%) implemented)
+#### PTNA: PTv2 checks (60/60 (100%) implemented)
 
 | | Check | osmptparser check, or why not |
 |---|---|---|
@@ -392,16 +428,16 @@ Not counted: codes 3701 (a gap in the route) and 3702 (two route relations with 
 | ✔️ | `ptv2.via_name_more` | `name_format` |
 | ✔️ | `ptv2.via_part_differs` | `name_format` |
 | ✔️ | `ptv2.via_part_mismatch` | `name_format` |
+| ✔️ | `master.has_nodes` | `member_types` of the route_master |
+| ✔️ | `master.has_ways` | `member_types` of the route_master |
+| ✔️ | `master.has_relations` | `member_relations` of the route_master |
+| ✔️ | `master.members_with_role` | `member_roles` of the route_master |
+| ✔️ | `master.members_with_role_list` | `member_roles` of the route_master |
+| ✔️ | `master.no_routes` | `has_routes` of the route_master |
 | ≈ | `route.no_ways` | `has_ways`; a route of a single way is not reported: it is valid |
 | ≈ | `route.one_way` | `has_ways`; a route of a single way is not reported: it is valid |
-| ❌ | `master.has_nodes` | not added: a check of the route_master relation itself; osmptparser reports per route and has no report to put it in |
-| ❌ | `master.has_relations` | not added: a check of the route_master relation itself; osmptparser reports per route and has no report to put it in |
-| ❌ | `master.has_ways` | not added: a check of the route_master relation itself; osmptparser reports per route and has no report to put it in |
-| ❌ | `master.members_with_role` | not added: a check of the route_master relation itself; osmptparser reports per route and has no report to put it in |
-| ❌ | `master.members_with_role_list` | not added: a check of the route_master relation itself; osmptparser reports per route and has no report to put it in |
-| ❌ | `master.no_routes` | not added: a check of the route_master relation itself; osmptparser reports per route and has no report to put it in |
 
-#### PTNA: custom checks (46/127 (36%) implemented)
+#### PTNA: custom checks (47/127 (37%) implemented)
 
 | | Check | osmptparser check, or why not |
 |---|---|---|
@@ -443,6 +479,7 @@ Not counted: codes 3701 (a gap in the route) and 3702 (two route relations with 
 | ✔️ | `ptv2.to_mismatch_platform` | `from_to_names` |
 | ✔️ | `route.suspicious_construction` | `way_types` |
 | ✔️ | `route.way_type` | `way_suitable`; reasons `highway` and `service` |
+| ✔️ | `route.in_multiple_masters` | `route_multiple_masters` |
 | ≈ | `access.way_designated` | `way_access`; PTNA also reads `motorcar`, `:conditional` and lane tags |
 | ≈ | `access.way_no_psv` | `way_access`; PTNA also reads `motorcar`, `:conditional` and lane tags |
 | ≈ | `ptv2.roundtrip_not_same_stops` | `roundtrip`; same rule (same first and last stop); PTNA also measures how far apart the two ends are |
@@ -488,7 +525,6 @@ Not counted: codes 3701 (a gap in the route) and 3702 (two route relations with 
 | ❌ | `ptv2.roundabout_twice` | not added: PTNA asks for roundabouts to be split at the entry and exit and for a motorway after a motorway_link; the wiki accepts a whole roundabout as a member, and `ways_sorted` already reports a roundabout that does not connect |
 | ❌ | `ptv2.tag_undefined_for_route` | not added: `roundtrip`/`interval` style tags PTNA considers undefined |
 | ❌ | `ptv2.way_into_roundabout` | not added: PTNA asks for roundabouts to be split at the entry and exit and for a motorway after a motorway_link; the wiki accepts a whole roundabout as a member, and `ways_sorted` already reports a roundabout that does not connect |
-| ❌ | `route.in_multiple_masters` | not added: needs more than the route: the other routes of the file |
 | ❌ | `route.multiple_no_master` | out of scope: needs a list of the expected routes (PTNA CSV or GTFS) |
 | ❌ | `route.multiple_no_ptv2` | out of scope: needs a list of the expected routes (PTNA CSV or GTFS) |
 | ❌ | `route.multiple_not_in_master` | out of scope: needs a list of the expected routes (PTNA CSV or GTFS) |

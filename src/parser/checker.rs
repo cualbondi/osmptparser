@@ -13,7 +13,7 @@ use super::report::{bbox, Check, Element, Issue, OsmType, Report, Severity};
 
 /// ids of the checks, their group and their category, in the order they are reported.
 /// `ptv2`: the rule is in the PTv2 proposal. `custom`: it is not
-pub const CHECKS: [(&str, &str, &str); 37] = [
+pub const CHECKS: [(&str, &str, &str); 38] = [
     ("required_tags", "tags", "ptv2"),
     ("recommended_tags", "tags", "ptv2"),
     ("route_master", "tags", "ptv2"),
@@ -21,6 +21,7 @@ pub const CHECKS: [(&str, &str, &str); 37] = [
     ("roundtrip", "tags", "custom"),
     ("from_to_names", "tags", "custom"),
     ("route_master_tags", "tags", "custom"),
+    ("route_multiple_masters", "tags", "custom"),
     ("name_format", "tags", "ptv2"),
     ("schedule_tags", "tags", "custom"),
     ("member_roles", "members", "ptv2"),
@@ -465,6 +466,7 @@ impl<'a> Route<'a> {
             "way_types" => Ok(self.way_types()),
             "way_access" => Ok(self.way_access()),
             "route_master_tags" => self.route_master_tags(),
+            "route_multiple_masters" => Ok(self.route_multiple_masters()),
             "name_format" => self.name_format(),
             "schedule_tags" => Ok(self.schedule_tags()),
             "platform_mode" => Ok(self.platform_mode()),
@@ -1326,6 +1328,23 @@ impl<'a> Route<'a> {
 
     // checks other tools have
 
+    fn route_multiple_masters(&self) -> Vec<Issue> {
+        let masters: Vec<u64> = self.relation.route_masters.iter().map(|m| m.id).collect();
+        if masters.len() < 2 {
+            return Vec::new();
+        }
+        vec![self.issue(
+            "route_multiple_masters",
+            Severity::Warning,
+            format!(
+                "the route is a member of {} route_master relations",
+                masters.len()
+            ),
+            &[],
+            json!({ "route_masters": masters }),
+        )]
+    }
+
     fn route_master_tags(&self) -> Outcome {
         let masters = &self.relation.route_masters;
         if masters.is_empty() {
@@ -1928,6 +1947,9 @@ mod tests {
                     ("operator", "Operator"),
                     ("network", "Network"),
                 ]),
+                info: tags(&[]),
+                members: Vec::new(),
+                checker: None,
             }],
         }
     }
@@ -1970,6 +1992,7 @@ mod tests {
                 members: Vec::new(),
                 in_route_master: self.in_route_master,
                 route_masters: self.route_masters.clone(),
+                stop_area_ids: Vec::new(),
             };
             for member in &self.members {
                 let (osm_type, id, role) = match member {
@@ -2655,6 +2678,19 @@ mod tests {
         // only on bus and trolleybus routes
         let report = route.tag("route", "tram").check();
         assert_eq!(status(&report, "way_access"), Status::Ok);
+    }
+
+    #[test]
+    fn route_multiple_masters() {
+        let mut route = good();
+        assert_eq!(status(&route.check(), "route_multiple_masters"), Status::Ok);
+        let mut second = route.route_masters[0].clone();
+        second.id = 3;
+        route.route_masters.push(second);
+        let report = route.check();
+        let issue = fails(&report, "route_multiple_masters", Status::Warning, &[]);
+        assert_eq!(issue.category, Some("custom"));
+        assert_eq!(issue.data["route_masters"], json!([2, 3]));
     }
 
     #[test]

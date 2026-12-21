@@ -1,0 +1,186 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="handmade">
+  <!-- two bus routes and a tram route on one way, with what is linked to them: route masters,
+       stop areas, stations (a node, a building, an open way, a multipolygon) and stop area
+       groups; and the ones that are not linked to a route, which are not loaded -->
+  <node id="1" lat="0.0" lon="0.0" version="1"/>
+  <node id="2" lat="0.0" lon="0.001" version="1">
+    <tag k="public_transport" v="stop_position"/>
+    <tag k="bus" v="yes"/>
+    <tag k="name" v="A"/>
+  </node>
+  <node id="3" lat="0.0" lon="0.002" version="1"/>
+  <node id="11" lat="0.0001" lon="0.001" version="1">
+    <tag k="public_transport" v="platform"/>
+    <tag k="bus" v="yes"/>
+    <tag k="name" v="A"/>
+  </node>
+  <node id="12" lat="0.0002" lon="0.001" version="1">
+    <tag k="public_transport" v="station"/>
+    <tag k="name" v="Station node"/>
+  </node>
+  <node id="13" lat="0.0001" lon="0.002" version="1">
+    <tag k="public_transport" v="platform"/>
+    <tag k="bus" v="yes"/>
+    <tag k="name" v="B"/>
+  </node>
+  <node id="20" lat="0.001" lon="0.0" version="1"/>
+  <node id="21" lat="0.001" lon="0.001" version="1"/>
+  <node id="22" lat="0.002" lon="0.001" version="1"/>
+  <node id="23" lat="0.002" lon="0.0" version="1"/>
+  <node id="30" lat="0.003" lon="0.0" version="1"/>
+  <node id="31" lat="0.003" lon="0.001" version="1"/>
+  <node id="32" lat="0.004" lon="0.001" version="1"/>
+  <node id="40" lat="0.005" lon="0.0" version="1"/>
+  <node id="41" lat="0.005" lon="0.001" version="1"/>
+  <node id="42" lat="0.006" lon="0.001" version="1"/>
+  <node id="43" lat="0.006" lon="0.0" version="1"/>
+  <node id="99" lat="0.01" lon="0.01" version="1">
+    <tag k="public_transport" v="platform"/>
+  </node>
+  <way id="100" version="1">
+    <nd ref="1"/>
+    <nd ref="2"/>
+    <nd ref="3"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="101" version="1">
+    <nd ref="20"/>
+    <nd ref="21"/>
+    <nd ref="22"/>
+    <nd ref="23"/>
+    <nd ref="20"/>
+    <tag k="public_transport" v="station"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="Station building"/>
+    <tag k="operator" v="Operator"/>
+    <tag k="network" v="Network"/>
+  </way>
+  <way id="102" version="1">
+    <nd ref="30"/>
+    <nd ref="31"/>
+    <nd ref="32"/>
+    <tag k="public_transport" v="station"/>
+  </way>
+  <way id="103" version="1">
+    <nd ref="40"/>
+    <nd ref="41"/>
+    <nd ref="42"/>
+  </way>
+  <way id="104" version="1">
+    <nd ref="42"/>
+    <nd ref="43"/>
+    <nd ref="40"/>
+  </way>
+  <relation id="1000" version="1">
+    <member type="node" ref="2" role="stop"/>
+    <member type="node" ref="11" role="platform"/>
+    <member type="way" ref="100" role=""/>
+    <tag k="type" v="route"/>
+    <tag k="route" v="bus"/>
+    <tag k="name" v="Bus 1: A =&gt; B"/>
+    <tag k="ref" v="1"/>
+  </relation>
+  <relation id="1001" version="1">
+    <member type="node" ref="11" role="platform"/>
+    <member type="node" ref="13" role="platform"/>
+    <member type="way" ref="100" role=""/>
+    <tag k="type" v="route"/>
+    <tag k="route" v="bus"/>
+    <tag k="name" v="Bus 1: B =&gt; A"/>
+    <tag k="ref" v="1"/>
+  </relation>
+  <relation id="1002" version="1">
+    <member type="way" ref="100" role=""/>
+    <tag k="type" v="route"/>
+    <tag k="route" v="tram"/>
+    <tag k="name" v="Tram 2"/>
+  </relation>
+  <relation id="2000" version="1">
+    <member type="relation" ref="1000" role=""/>
+    <member type="relation" ref="1001" role=""/>
+    <member type="relation" ref="1002" role=""/>
+    <member type="node" ref="12" role="station"/>
+    <tag k="type" v="route_master"/>
+    <tag k="route_master" v="bus"/>
+    <tag k="name" v="Bus 1"/>
+  </relation>
+  <relation id="2001" version="1">
+    <tag k="type" v="route_master"/>
+    <tag k="route_master" v="bus"/>
+    <tag k="name" v="Bus without routes"/>
+    <tag k="ref" v="3"/>
+    <tag k="operator" v="Operator"/>
+    <tag k="network" v="Network"/>
+  </relation>
+  <relation id="2002" version="1">
+    <member type="relation" ref="1000" role=""/>
+    <member type="relation" ref="3002" role=""/>
+    <tag k="type" v="route_master"/>
+    <tag k="route_master" v="bus"/>
+    <tag k="name" v="Bus 1 again"/>
+    <tag k="ref" v="1"/>
+    <tag k="operator" v="Operator"/>
+    <tag k="network" v="Network"/>
+  </relation>
+  <relation id="2003" version="1">
+    <tag k="type" v="route_master"/>
+    <tag k="route_master" v="ferry"/>
+    <tag k="name" v="Ferry without routes"/>
+  </relation>
+  <relation id="3000" version="1">
+    <member type="node" ref="2" role="stop"/>
+    <member type="node" ref="11" role="platform"/>
+    <member type="node" ref="12" role=""/>
+    <member type="way" ref="101" role=""/>
+    <member type="way" ref="102" role=""/>
+    <member type="relation" ref="4000" role=""/>
+    <tag k="type" v="public_transport"/>
+    <tag k="public_transport" v="stop_area"/>
+    <tag k="name" v="A"/>
+    <tag k="ref" v="A1"/>
+  </relation>
+  <relation id="3001" version="1">
+    <member type="node" ref="13" role=""/>
+    <tag k="public_transport" v="stop_area"/>
+  </relation>
+  <relation id="3002" version="1">
+    <member type="node" ref="99" role="platform"/>
+    <tag k="type" v="public_transport"/>
+    <tag k="public_transport" v="stop_area"/>
+    <tag k="name" v="Not of a route"/>
+  </relation>
+  <relation id="4000" version="1">
+    <member type="way" ref="103" role="outer"/>
+    <member type="way" ref="104" role="outer"/>
+    <tag k="type" v="multipolygon"/>
+    <tag k="public_transport" v="station"/>
+    <tag k="name" v="Station area"/>
+  </relation>
+  <relation id="4001" version="1">
+    <member type="way" ref="103" role="outer"/>
+    <member type="way" ref="104" role="outer"/>
+    <tag k="type" v="multipolygon"/>
+    <tag k="public_transport" v="station"/>
+    <tag k="name" v="Not of a stop area"/>
+  </relation>
+  <relation id="5000" version="1">
+    <member type="relation" ref="3000" role=""/>
+    <member type="relation" ref="3001" role=""/>
+    <tag k="type" v="public_transport"/>
+    <tag k="public_transport" v="stop_area_group"/>
+    <tag k="name" v="A and B"/>
+  </relation>
+  <relation id="5001" version="1">
+    <member type="relation" ref="3000" role="main"/>
+    <member type="node" ref="12" role=""/>
+    <tag k="public_transport" v="stop_area_group"/>
+  </relation>
+  <relation id="5002" version="1">
+    <member type="relation" ref="3002" role=""/>
+    <member type="relation" ref="4001" role=""/>
+    <tag k="type" v="public_transport"/>
+    <tag k="public_transport" v="stop_area_group"/>
+    <tag k="name" v="Not of a route"/>
+  </relation>
+</osm>
