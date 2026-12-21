@@ -1,3 +1,13 @@
+## v6.0.0
+
+Normalized PTv2 output with linked relations (`route_master`, `stop_area`, `station`, `stop_area_group`) and multiple output formats. Breaking release.
+
+ - Changed **(breaking)**: `--filter-ptv2` and wasm `ptv2()` now emit a grouped JSON object (`{ "routes", "route_masters", "stop_areas", "stations", "stop_area_groups" }`) instead of a top-level route array; each route adds `route_master_ids` and `stop_area_ids` to `properties`.
+ - Added: `Parser::get_public_transport_set()` returning `PublicTransportSet`, where each linked entity is parsed, checked and serialized once (`get_public_transports()` remains for routes only).
+ - Added: 22 new checker rules (16 `ptv2`, 6 `custom`) across linked entities and routes: 6 on `route_master`, 7 on `stop_area`, 4 on `station`, 4 on `stop_area_group` (`custom`/`info`), plus `route_multiple_masters` on routes (59 checks total).
+ - Added: `--layout grouped|flat` (default `grouped`), `--format json|ndjson|msgpack|sqlite` (default `json`), and `-o/--output` (required for `sqlite`); the same `layout`/`format` options work in `--config` JSON. SQLite output is gated behind the default `sqlite` Cargo feature (disabled on `wasm32`).
+ - Added: wasm `ptv2_msgpack()` returning MessagePack bytes.
+
 ## v5.1.0
 
 Add `schedule_tags` checker rule

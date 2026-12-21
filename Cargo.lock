@@ -749,7 +749,7 @@ dependencies = [
 
 [[package]]
 name = "osmptparser"
-version = "5.1.0"
+version = "6.0.0"
 dependencies = [
  "criterion",
  "crossbeam",
