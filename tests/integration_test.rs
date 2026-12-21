@@ -1021,3 +1021,36 @@ fn stop_position_with_legacy_bus_stop_does_not_satisfy_has_platform() {
     let area_issues = issues(&set.stop_areas[0].checker);
     assert!(area_issues.contains(&("has_platform", "ptv2", "warning")));
 }
+
+#[test]
+fn non_stop_route_members_do_not_link_stop_areas() {
+    let osm = r#"<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6">
+  <node id="1" lat="0.0" lon="0.0" version="1"/>
+  <node id="2" lat="0.0" lon="0.001" version="1"/>
+  <node id="3" lat="0.001" lon="0.001" version="1">
+    <tag k="public_transport" v="station"/>
+    <tag k="name" v="Central"/>
+  </node>
+  <way id="10" version="1">
+    <nd ref="1"/><nd ref="2"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <relation id="100" version="1">
+    <member type="node" ref="3" role=""/>
+    <member type="way" ref="10" role=""/>
+    <tag k="type" v="route"/><tag k="route" v="bus"/><tag k="name" v="Bus 1"/>
+  </relation>
+  <relation id="300" version="1">
+    <member type="node" ref="3" role=""/>
+    <tag k="type" v="public_transport"/><tag k="public_transport" v="stop_area"/>
+    <tag k="name" v="A"/>
+  </relation>
+</osm>"#;
+    let set = Parser::new_ptv2_from_str(osm, 1, &Options::default())
+        .unwrap()
+        .get_public_transport_set();
+    assert_eq!(set.routes.len(), 1);
+    assert!(set.routes[0].stop_area_ids.is_empty());
+    assert!(set.stop_areas.is_empty());
+}

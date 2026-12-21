@@ -7,8 +7,8 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use super::entity_checker::{self, StopAreaMember};
 use super::parse_status::ParseStatus;
 use super::relation::{
-    is_itinerary_role, Member, Node, PublicTransportSet, RouteMaster, Station, StationGeometry,
-    StopArea, StopAreaGroup, Tags,
+    Member, Node, PublicTransportSet, RouteMaster, Station, StationGeometry, StopArea,
+    StopAreaGroup, Tags,
 };
 use super::report::OsmType;
 use super::{Parser, RelationData};
@@ -85,6 +85,18 @@ pub(super) struct Linked {
     route_modes: FxHashMap<u64, Option<String>>,
 }
 
+fn is_stop_or_platform_role(role: &str) -> bool {
+    matches!(
+        role,
+        "stop"
+            | "stop_entry_only"
+            | "stop_exit_only"
+            | "platform"
+            | "platform_entry_only"
+            | "platform_exit_only"
+    )
+}
+
 impl Linked {
     /// `candidates` are the relations of the file that `kind` knows, `routes` the ones loaded
     pub(super) fn new(
@@ -98,8 +110,11 @@ impl Linked {
         };
         let mut routes_of: FxHashMap<(OsmType, u64), Vec<u64>> = FxHashMap::default();
         for route in routes {
-            let itinerary = |m: &&Member| m.osm_type == OsmType::Way && is_itinerary_role(&m.role);
-            for member in route.members.iter().filter(|m| !itinerary(m)) {
+            for member in route
+                .members
+                .iter()
+                .filter(|m| is_stop_or_platform_role(&m.role))
+            {
                 let routes = routes_of.entry((member.osm_type, member.id)).or_default();
                 if routes.last() != Some(&route.id) {
                     routes.push(route.id);
