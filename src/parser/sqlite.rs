@@ -1,6 +1,9 @@
 //! A `PublicTransportSet` as a SQLite database: one table for each kind of object and
 //! one for each link between them. Tags, members and reports are JSON text, geometries
 //! are WKB (little endian, longitude and latitude)
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use rusqlite::{params, Connection};
 use serde_json::json;
 
@@ -93,13 +96,31 @@ fn members_json(members: &[Member]) -> String {
     json!(members).to_string()
 }
 
+fn temp_path(path: &Path) -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let mut name = path.as_os_str().to_os_string();
+    name.push(format!(".tmp.{}.{n}", std::process::id()));
+    PathBuf::from(name)
+}
+
 impl PublicTransportSet {
-    /// Writes the set to a new SQLite database in the file `path`, which is replaced
-    pub fn write_sqlite(&self, path: &std::path::Path) -> rusqlite::Result<()> {
-        if path.exists() {
-            std::fs::remove_file(path)
-                .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+    /// Writes the set to a new SQLite database in the file `path`, replacing it atomically
+    pub fn write_sqlite(&self, path: &Path) -> rusqlite::Result<()> {
+        let tmp = temp_path(path);
+        let result = self.write_sqlite_new(&tmp);
+        if let Err(err) = result {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(err);
         }
+        if let Err(err) = std::fs::rename(&tmp, path) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(rusqlite::Error::ToSqlConversionFailure(Box::new(err)));
+        }
+        Ok(())
+    }
+
+    fn write_sqlite_new(&self, path: &Path) -> rusqlite::Result<()> {
         let mut connection = Connection::open(path)?;
         let transaction = connection.transaction()?;
         transaction.execute_batch(SCHEMA)?;

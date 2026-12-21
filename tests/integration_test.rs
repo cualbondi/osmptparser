@@ -930,3 +930,19 @@ fn duplicate_members_do_not_duplicate_links_or_break_sqlite() {
         std::fs::remove_file(path).unwrap();
     }
 }
+
+#[cfg(feature = "sqlite")]
+#[test]
+fn failed_sqlite_write_preserves_previous_file() {
+    let mut set = linked("pbf");
+    // duplicate route id triggers a PRIMARY KEY failure inside the transaction
+    set.routes.push(set.routes[0].clone());
+    let path = std::env::temp_dir().join(format!(
+        "osmptparser-preserve-{}.sqlite",
+        std::process::id()
+    ));
+    std::fs::write(&path, b"previous export").unwrap();
+    assert!(set.write_sqlite(&path).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"previous export");
+    std::fs::remove_file(path).unwrap();
+}
