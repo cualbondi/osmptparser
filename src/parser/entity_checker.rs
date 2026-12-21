@@ -214,7 +214,9 @@ impl StopAreaMember<'_> {
                 .iter()
                 .any(|(k, v)| tag(tags, k) == Some(*v))
         };
-        self.member.role == "platform" || self.is("platform") || self.tags.is_some_and(legacy)
+        self.member.role == "platform"
+            || self.is("platform")
+            || (!self.is_stop() && self.tags.is_some_and(legacy))
     }
 }
 
