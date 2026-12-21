@@ -2,8 +2,8 @@
 <rect width="900" height="470" fill="#ffffff"/>
 <text x="70" y="26" font-size="17" font-weight="600" fill="#1f2328">Findings reported</text>
 <text x="70" y="46" font-size="12" fill="#57606a">Number of findings each tool reported. Not a measure of accuracy.</text>
-<rect x="70" y="56" width="11" height="11" rx="2" fill="#0072B2"/><text x="86" y="66" font-size="12" fill="#1f2328">osmptparser v5</text>
-<rect x="196" y="56" width="11" height="11" rx="2" fill="#56B4E9"/><text x="212" y="66" font-size="12" fill="#1f2328">osmptparser v5, wasm in Chrome</text>
+<rect x="70" y="56" width="11" height="11" rx="2" fill="#0072B2"/><text x="86" y="66" font-size="12" fill="#1f2328">osmptparser v6</text>
+<rect x="196" y="56" width="11" height="11" rx="2" fill="#56B4E9"/><text x="212" y="66" font-size="12" fill="#1f2328">osmptparser v6, wasm in Chrome</text>
 <rect x="428" y="56" width="11" height="11" rx="2" fill="#E69F00"/><text x="444" y="66" font-size="12" fill="#1f2328">JOSM validator</text>
 <rect x="555" y="56" width="11" height="11" rx="2" fill="#009E73"/><text x="571" y="66" font-size="12" fill="#1f2328">PTNA</text>
 <rect x="615" y="56" width="11" height="11" rx="2" fill="#CC79A7"/><text x="631" y="66" font-size="12" fill="#1f2328">pt_assistant</text>
@@ -19,10 +19,10 @@
 <text x="62" y="183.0" font-size="11" text-anchor="end" fill="#57606a">3,000</text>
 <line x1="70" x2="610" y1="108.0" y2="108.0" stroke="#d0d7de" stroke-width="1"/>
 <text x="62" y="112.0" font-size="11" text-anchor="end" fill="#57606a">4,000</text>
-<rect x="82.0" y="316.9" width="23.0" height="75.1" fill="#0072B2"><title>osmptparser v5, La Plata: 1,058</title></rect>
-<text x="93.5" y="312.9" font-size="9" text-anchor="middle" fill="#1f2328">1,058</text>
-<rect x="108.0" y="316.9" width="23.0" height="75.1" fill="#56B4E9"><title>osmptparser v5, wasm in Chrome, La Plata: 1,058</title></rect>
-<text x="119.5" y="312.9" font-size="9" text-anchor="middle" fill="#1f2328">1,058</text>
+<rect x="82.0" y="303.3" width="23.0" height="88.7" fill="#0072B2"><title>osmptparser v6, La Plata: 1,249</title></rect>
+<text x="93.5" y="299.3" font-size="8" text-anchor="middle" fill="#1f2328">1,249</text>
+<rect x="108.0" y="316.6" width="23.0" height="75.4" fill="#56B4E9"><title>osmptparser v6, wasm in Chrome, La Plata: 1,062</title></rect>
+<text x="119.5" y="312.6" font-size="8" text-anchor="middle" fill="#1f2328">1,062</text>
 <rect x="134.0" y="368.6" width="23.0" height="23.4" fill="#E69F00"><title>JOSM validator, La Plata: 329</title></rect>
 <text x="145.5" y="364.6" font-size="9" text-anchor="middle" fill="#1f2328">329</text>
 <rect x="160.0" y="301.2" width="23.0" height="90.8" fill="#009E73"><title>PTNA, La Plata: 1,279</title></rect>
@@ -33,10 +33,10 @@
 <text x="223.5" y="327.2" font-size="9" text-anchor="middle" fill="#1f2328">856</text>
 <text x="160.0" y="410" font-size="13" font-weight="600" text-anchor="middle" fill="#1f2328">La Plata</text>
 <text x="160.0" y="426" font-size="11" text-anchor="middle" fill="#57606a">274 routes</text>
-<rect x="262.0" y="371.7" width="23.0" height="20.3" fill="#0072B2"><title>osmptparser v5, Rosario: 286</title></rect>
-<text x="273.5" y="367.7" font-size="9" text-anchor="middle" fill="#1f2328">286</text>
-<rect x="288.0" y="371.7" width="23.0" height="20.3" fill="#56B4E9"><title>osmptparser v5, wasm in Chrome, Rosario: 286</title></rect>
-<text x="299.5" y="367.7" font-size="9" text-anchor="middle" fill="#1f2328">286</text>
+<rect x="262.0" y="286.1" width="23.0" height="105.9" fill="#0072B2"><title>osmptparser v6, Rosario: 1,491</title></rect>
+<text x="273.5" y="282.1" font-size="8" text-anchor="middle" fill="#1f2328">1,491</text>
+<rect x="288.0" y="371.3" width="23.0" height="20.7" fill="#56B4E9"><title>osmptparser v6, wasm in Chrome, Rosario: 292</title></rect>
+<text x="299.5" y="367.3" font-size="8" text-anchor="middle" fill="#1f2328">292</text>
 <rect x="314.0" y="374.7" width="23.0" height="17.3" fill="#E69F00"><title>JOSM validator, Rosario: 243</title></rect>
 <text x="325.5" y="370.7" font-size="9" text-anchor="middle" fill="#1f2328">243</text>
 <rect x="340.0" y="387.7" width="23.0" height="4.3" fill="#009E73"><title>PTNA, Rosario: 60</title></rect>
@@ -47,10 +47,10 @@
 <text x="403.5" y="358.3" font-size="9" text-anchor="middle" fill="#1f2328">419</text>
 <text x="340.0" y="410" font-size="13" font-weight="600" text-anchor="middle" fill="#1f2328">Rosario</text>
 <text x="340.0" y="426" font-size="11" text-anchor="middle" fill="#57606a">160 routes</text>
-<rect x="442.0" y="318.9" width="23.0" height="73.1" fill="#0072B2"><title>osmptparser v5, Córdoba: 1,030</title></rect>
-<text x="453.5" y="314.9" font-size="9" text-anchor="middle" fill="#1f2328">1,030</text>
-<rect x="468.0" y="318.9" width="23.0" height="73.1" fill="#56B4E9"><title>osmptparser v5, wasm in Chrome, Córdoba: 1,030</title></rect>
-<text x="479.5" y="314.9" font-size="9" text-anchor="middle" fill="#1f2328">1,030</text>
+<rect x="442.0" y="318.3" width="23.0" height="73.7" fill="#0072B2"><title>osmptparser v6, Córdoba: 1,038</title></rect>
+<text x="453.5" y="314.3" font-size="8" text-anchor="middle" fill="#1f2328">1,038</text>
+<rect x="468.0" y="318.9" width="23.0" height="73.1" fill="#56B4E9"><title>osmptparser v6, wasm in Chrome, Córdoba: 1,029</title></rect>
+<text x="479.5" y="314.9" font-size="8" text-anchor="middle" fill="#1f2328">1,029</text>
 <rect x="494.0" y="368.3" width="23.0" height="23.7" fill="#E69F00"><title>JOSM validator, Córdoba: 334</title></rect>
 <text x="505.5" y="364.3" font-size="9" text-anchor="middle" fill="#1f2328">334</text>
 <rect x="520.0" y="337.7" width="23.0" height="54.3" fill="#009E73"><title>PTNA, Córdoba: 765</title></rect>
@@ -76,10 +76,11 @@
 <text x="692" y="159.3" font-size="11" text-anchor="end" fill="#57606a">12,500</text>
 <line x1="700" x2="880" y1="108.0" y2="108.0" stroke="#d0d7de" stroke-width="1"/>
 <text x="692" y="112.0" font-size="11" text-anchor="end" fill="#57606a">15,000</text>
-<rect x="712.0" y="149.7" width="23.0" height="242.3" fill="#0072B2"><title>osmptparser v5, Argentina: 12,795</title></rect>
-<text x="723.5" y="145.7" font-size="8" text-anchor="middle" fill="#1f2328">12,795</text>
-<rect x="738.0" y="149.7" width="23.0" height="242.3" fill="#56B4E9"><title>osmptparser v5, wasm in Chrome, Argentina: 12,795</title></rect>
-<text x="749.5" y="145.7" font-size="8" text-anchor="middle" fill="#1f2328">12,795</text>
+<rect x="712.0" y="90.0" width="23.0" height="302.0" fill="#0072B2"><title>osmptparser v6, Argentina: 24,317</title></rect>
+<polygon points="711.0,106.4 712.6,108.9 714.1,110.8 715.7,110.7 717.2,108.8 718.8,106.4 720.4,105.0 721.9,105.7 723.5,108.0 725.1,110.3 726.6,111.0 728.2,109.6 729.8,107.2 731.3,105.3 732.9,105.2 734.4,107.1 736.0,109.6 736.0,114.6 734.4,112.1 732.9,110.2 731.3,110.3 729.8,112.2 728.2,114.6 726.6,116.0 725.1,115.3 723.5,113.0 721.9,110.7 720.4,110.0 718.8,111.4 717.2,113.8 715.7,115.7 714.1,115.8 712.6,113.9 711.0,111.4" fill="#ffffff"/>
+<text x="723.5" y="86.0" font-size="8" text-anchor="middle" fill="#1f2328" font-weight="600">24,317</text>
+<rect x="738.0" y="146.7" width="23.0" height="245.3" fill="#56B4E9"><title>osmptparser v6, wasm in Chrome, Argentina: 12,954</title></rect>
+<text x="749.5" y="142.7" font-size="8" text-anchor="middle" fill="#1f2328">12,954</text>
 <rect x="764.0" y="292.2" width="23.0" height="99.8" fill="#E69F00"><title>JOSM validator, Argentina: 5,271</title></rect>
 <text x="775.5" y="288.2" font-size="9" text-anchor="middle" fill="#1f2328">5,271</text>
 <rect x="790.0" y="187.3" width="23.0" height="204.7" fill="#009E73"><title>PTNA, Argentina: 10,812</title></rect>
