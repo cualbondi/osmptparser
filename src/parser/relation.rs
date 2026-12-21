@@ -58,6 +58,9 @@ pub struct Relation {
     pub in_route_master: bool,
     /// the `type=route_master` relations of the file the relation is a member of
     pub route_masters: Vec<RouteMaster>,
+    /// ids of the `public_transport=stop_area` relations of the file that have a stop or
+    /// platform of the relation
+    pub stop_area_ids: Vec<u64>,
 }
 
 /// A `type=route_master` relation
@@ -65,6 +68,61 @@ pub struct Relation {
 pub struct RouteMaster {
     pub id: u64,
     pub tags: Tags,
+    pub info: Tags,
+    pub members: Vec<Member>,
+    pub checker: Option<Report>,
+}
+
+/// A `type=public_transport` + `public_transport=stop_area` relation
+#[derive(Clone, Debug)]
+pub struct StopArea {
+    pub id: u64,
+    pub tags: Tags,
+    pub info: Tags,
+    pub members: Vec<Member>,
+    pub station_ids: Vec<(OsmType, u64)>,
+    pub stop_area_group_ids: Vec<u64>,
+    pub checker: Option<Report>,
+}
+
+/// Geometry of a `public_transport=station` (node, closed way, or multipolygon relation)
+#[derive(Clone, Debug, PartialEq)]
+pub enum StationGeometry {
+    Point(LonLat),
+    Polygon(Polygon),
+    MultiPolygon(Vec<Polygon>),
+    None,
+}
+
+/// A `public_transport=station` node, closed way, or multipolygon relation
+#[derive(Clone, Debug)]
+pub struct Station {
+    pub id: u64,
+    pub osm_type: OsmType,
+    pub tags: Tags,
+    pub info: Tags,
+    pub geometry: StationGeometry,
+    pub checker: Option<Report>,
+}
+
+/// A `type=public_transport` + `public_transport=stop_area_group` relation
+#[derive(Clone, Debug)]
+pub struct StopAreaGroup {
+    pub id: u64,
+    pub tags: Tags,
+    pub info: Tags,
+    pub members: Vec<Member>,
+    pub checker: Option<Report>,
+}
+
+/// Normalized set of all parsed PTv2 entities
+#[derive(Clone, Debug, Default)]
+pub struct PublicTransportSet {
+    pub routes: Vec<PublicTransport>,
+    pub route_masters: Vec<RouteMaster>,
+    pub stop_areas: Vec<StopArea>,
+    pub stations: Vec<Station>,
+    pub stop_area_groups: Vec<StopAreaGroup>,
 }
 
 /// A member of a relation as listed in it. The way or node itself is in the `ways` or
@@ -102,6 +160,10 @@ pub struct PublicTransport {
     pub checker: Option<Report>,
     /// workarounds applied to build the geometry; `None` when the converter is switched off
     pub converter: Option<Report>,
+    /// ids of `type=route_master` relations this route belongs to
+    pub route_master_ids: Vec<u64>,
+    /// ids of `public_transport=stop_area` relations linked to this route's stops/platforms
+    pub stop_area_ids: Vec<u64>,
 }
 
 /// Area simple model
@@ -1816,8 +1878,134 @@ impl Area {
     }
 }
 
+impl Member {
+    pub fn to_json_value(&self) -> serde_json::Value {
+        json!({
+            "type": self.osm_type.as_str(),
+            "id": self.id,
+            "role": self.role,
+        })
+    }
+}
+
+impl RouteMaster {
+    pub fn to_json_value(&self) -> serde_json::Value {
+        let mut obj = serde_json::Map::new();
+        obj.insert("id".to_string(), json!(self.id));
+        obj.insert("tags".to_string(), json!(self.tags.as_ref()));
+        obj.insert("info".to_string(), json!(self.info.as_ref()));
+        obj.insert(
+            "members".to_string(),
+            json!(self
+                .members
+                .iter()
+                .map(Member::to_json_value)
+                .collect::<Vec<_>>()),
+        );
+        if let Some(checker) = &self.checker {
+            obj.insert("checker".to_string(), checker.to_json());
+        }
+        serde_json::Value::Object(obj)
+    }
+}
+
+impl StopArea {
+    pub fn to_json_value(&self) -> serde_json::Value {
+        let mut obj = serde_json::Map::new();
+        obj.insert("id".to_string(), json!(self.id));
+        obj.insert("tags".to_string(), json!(self.tags.as_ref()));
+        obj.insert("info".to_string(), json!(self.info.as_ref()));
+        obj.insert(
+            "members".to_string(),
+            json!(self
+                .members
+                .iter()
+                .map(Member::to_json_value)
+                .collect::<Vec<_>>()),
+        );
+        obj.insert(
+            "station_ids".to_string(),
+            json!(self
+                .station_ids
+                .iter()
+                .map(|(t, id)| json!({ "type": t.as_str(), "id": id }))
+                .collect::<Vec<_>>()),
+        );
+        obj.insert(
+            "stop_area_group_ids".to_string(),
+            json!(self.stop_area_group_ids),
+        );
+        if let Some(checker) = &self.checker {
+            obj.insert("checker".to_string(), checker.to_json());
+        }
+        serde_json::Value::Object(obj)
+    }
+}
+
+impl Station {
+    pub fn id_type(&self) -> char {
+        match self.osm_type {
+            OsmType::Node => 'n',
+            OsmType::Way => 'w',
+            OsmType::Relation => 'r',
+        }
+    }
+
+    pub fn to_json_value(&self) -> serde_json::Value {
+        let mut properties = serde_json::Map::new();
+        properties.insert("id".to_string(), json!(self.id));
+        properties.insert("id_type".to_string(), json!(self.id_type()));
+        properties.insert("tags".to_string(), json!(self.tags.as_ref()));
+        properties.insert("info".to_string(), json!(self.info.as_ref()));
+        if let Some(checker) = &self.checker {
+            properties.insert("checker".to_string(), checker.to_json());
+        }
+        let geometry = match &self.geometry {
+            StationGeometry::Point((lon, lat)) => json!({
+                "type": "Point",
+                "coordinates": [lon, lat],
+            }),
+            StationGeometry::Polygon(rings) => json!({
+                "type": "Polygon",
+                "coordinates": rings,
+            }),
+            StationGeometry::MultiPolygon(polys) => json!({
+                "type": "MultiPolygon",
+                "coordinates": polys,
+            }),
+            StationGeometry::None => serde_json::Value::Null,
+        };
+        json!({
+            "type": "Feature",
+            "properties": properties,
+            "geometry": geometry,
+        })
+    }
+}
+
+impl StopAreaGroup {
+    pub fn to_json_value(&self) -> serde_json::Value {
+        let mut obj = serde_json::Map::new();
+        obj.insert("id".to_string(), json!(self.id));
+        obj.insert("tags".to_string(), json!(self.tags.as_ref()));
+        obj.insert("info".to_string(), json!(self.info.as_ref()));
+        obj.insert(
+            "members".to_string(),
+            json!(self
+                .members
+                .iter()
+                .map(Member::to_json_value)
+                .collect::<Vec<_>>()),
+        );
+        if let Some(checker) = &self.checker {
+            obj.insert("checker".to_string(), checker.to_json());
+        }
+        serde_json::Value::Object(obj)
+    }
+}
+
 impl PublicTransport {
-    pub fn to_geojson(&self) -> String {
+    pub fn to_json_value(&self) -> serde_json::Value {
         let mut properties = serde_json::Map::new();
         properties.insert("id".to_string(), json!(self.id));
         properties.insert("tags".to_string(), json!(self.tags.as_ref()));
@@ -1828,6 +2016,8 @@ impl PublicTransport {
         if let Some(converter) = &self.converter {
             properties.insert("converter".to_string(), converter.to_json());
         }
+        properties.insert("route_master_ids".to_string(), json!(self.route_master_ids));
+        properties.insert("stop_area_ids".to_string(), json!(self.stop_area_ids));
         let geometry = match &self.converter {
             Some(_) => json!({
                 "type": "LineString",
@@ -1860,7 +2050,10 @@ impl PublicTransport {
                 },
             ]
         })
-        .to_string()
+    }
+
+    pub fn to_geojson(&self) -> String {
+        self.to_json_value().to_string()
     }
 }
 
@@ -2172,6 +2365,7 @@ mod tests {
             members: Vec::new(),
             in_route_master: false,
             route_masters: Vec::new(),
+            stop_area_ids: Vec::new(),
         };
         let (out, status) = rel.flatten_ways(50.0, false);
         assert_eq!(status, ParseStatus::Ok);
@@ -2190,6 +2384,7 @@ mod tests {
             members: Vec::new(),
             in_route_master: false,
             route_masters: Vec::new(),
+            stop_area_ids: Vec::new(),
         };
         let (out, status) = rel.flatten_ways(50.0, true);
         assert_eq!(status, ParseStatus::Broken);
@@ -2790,6 +2985,7 @@ mod tests {
             members: Vec::new(),
             in_route_master: false,
             route_masters: Vec::new(),
+            stop_area_ids: Vec::new(),
         }
     }
 

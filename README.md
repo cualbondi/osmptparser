@@ -21,9 +21,9 @@ Try it online in [Cualbondi's PTv2 route checker and fixer](https://cualbondi.co
       - It checks for gaps.
       - If the gaps are smaller than the specified gap threshold (in meters, default: 150), they are joined into one LineString.
    5. Checks the relation, as mapped, against Public Transport v2 (see [PTv2 options and reports](#ptv2-options-and-reports)).
-3. Outputs a JSON array, with one GeoJSON feature per way or relation found, including:
+3. Outputs, for areas, a JSON array with one GeoJSON feature per way or relation found; for public transport, the routes and what is linked to them, each object once (see [Output](#output)):
    - For areas: a MultiPolygon feature. Ways with role `inner` are holes, every other way is part of an outer ring; rings are chained by shared nodes in any member order, a gap smaller than the threshold is bridged, and an area with any ring that cannot be closed is reported as `Broken` with no geometry.
-   - For public transport: a LineString representing the full path, an array of points representing the stops, and the `checker` and `converter` reports.
+   - For public transport: for each route a LineString representing the full path, an array of points representing the stops, and the `checker` and `converter` reports; and the route masters, stop areas, stations and stop area groups of the routes, each with its own `checker` report.
 
 [See the blogpost](https://jperelli.com.ar/post/2019/08/12/oxidizing-cualbondi/) for a very detailed description
 
@@ -56,7 +56,14 @@ you should get a json list with one geojson per area that matches with the filte
 ```
 cargo run --release ./ecuador-latest.osm.pbf --filter-ptv2
 ```
-you should get a json list with one geojson per ptv2 containing a linestring, each stop, and the `checker` and `converter` reports
+you should get a json object with the `routes` (one geojson per ptv2 route containing a linestring, each stop, and the `checker` and `converter` reports) and the `route_masters`, `stop_areas`, `stations` and `stop_area_groups` linked to them
+
+```
+cargo run --release ./ecuador-latest.osm.pbf --filter-ptv2 --layout flat --format ndjson
+cargo run --release ./ecuador-latest.osm.pbf --filter-ptv2 --format msgpack -o ecuador.msgpack
+cargo run --release ./ecuador-latest.osm.pbf --filter-ptv2 --format sqlite -o ecuador.sqlite
+```
+`--layout` is `grouped` (default) or `flat`, `--format` is `json` (default), `ndjson`, `msgpack` or `sqlite`, and `-o` writes to a file instead of printing; `sqlite` needs it. See [Output](#output).
 
 ```
 cargo run --release ./ecuador-latest.osm.pbf --filter-ptv2 --config options.json
@@ -73,7 +80,7 @@ cargo run --release ./overpass.json --filter-ptv2
 ## Library
 
 ```rust
-use osmptparser::{Options, ParseStatus, Parser, Status};
+use osmptparser::{Format, Layout, Options, ParseStatus, Parser, Status};
 
 let parser = Parser::new_aa("portugal-latest.osm.pbf", 0)?; // name&admin_level&boundary=administrative
 for area in parser.get_areas(150.0) {
@@ -94,6 +101,13 @@ for pt in parser.get_public_transports() {
         println!("{} {} checks with errors, {} issues", pt.id, failed, checker.issues.len());
     }
 }
+
+// the routes and what is linked to them, each object once: routes have route_master_ids and stop_area_ids
+let set = parser.get_public_transport_set();
+println!("{} routes, {} stop areas", set.routes.len(), set.stop_areas.len());
+let json = set.to_text(Layout::Grouped, Format::Json)?; // or Format::Ndjson
+let msgpack = set.to_msgpack(Layout::Flat);
+set.write_sqlite(std::path::Path::new("portugal.sqlite"))?; // with the default `sqlite` feature
 
 // OSM JSON or OSM XML from a file, as the pbf above, or from text already in memory
 let parser = Parser::new_ptv2_from_str(&std::fs::read_to_string("route.osm")?, 1, &Options::default())?;
@@ -126,10 +140,12 @@ await init();
 // the text of an OSM JSON or OSM XML document with the route relation, its ways and their nodes, and its stops
 const data = await (await fetch("https://api.openstreetmap.org/api/0.6/relation/5317321/full.json")).text();
 // the options as JSON text, "" for the defaults
-const routes = JSON.parse(ptv2(data, JSON.stringify({ convert: { workarounds: { join_gaps: { max_gap_m: 50 } } } })));
+const { routes, route_masters } = JSON.parse(ptv2(data, JSON.stringify({ convert: { workarounds: { join_gaps: { max_gap_m: 50 } } } })));
 // one GeoJSON per route of the document, the same as --filter-ptv2 gives
 console.log(routes[0].properties.checker.issues, routes[0].properties.converter.issues);
 ```
+
+`layout` and `format` (`json` or `ndjson`) of the options choose the text `ptv2` returns; `ptv2_msgpack(data, options)` returns the same as a MessagePack `Uint8Array`. There is no SQLite in the wasm build.
 
 `ptv2` throws an `Error` for a document or options it cannot read. Element ids must not be negative: give the elements created in an editor a positive placeholder id.
 
@@ -162,7 +178,9 @@ For every public transport route two independent reports come next to the geomet
       "splice_loops": true,
       "drive_back_spurs": { "max_length_share": 0.25 }
     }
-  }
+  },
+  "layout": "grouped",
+  "format": "json"
 }
 ```
 
@@ -172,6 +190,7 @@ The same rules at every level: a key that is omitted or `true` is on with its de
  - `"convert": false` only checks (the route has `"geometry": null`), `"check": false` only converts.
  - `"check": { "version_tag": false }` switches one check off; every check id below can be used.
  - `modes` are the `route=*` values loaded. `aerialway` and `ferry` can be added to the list.
+ - `layout` (`grouped` or `flat`) and `format` (`json`, `ndjson`, `msgpack` or `sqlite`) are the ones of the [output](#output); `--layout` and `--format` of the CLI override them.
 
 | Workaround | Options |
 |---|---|
@@ -184,7 +203,56 @@ The same rules at every level: a key that is omitted or `true` is on with its de
 
 ### Output
 
-`properties.checker` and `properties.converter` of each route (absent when switched off) have the same shape:
+`--filter-ptv2` gives the routes and what is linked to them. Each object is there once, and the objects refer to each other by id:
+
+| Kind | What is loaded | Refers to |
+|---|---|---|
+| `routes` | the `type=route` relations of the `modes` | `properties.route_master_ids`, `properties.stop_area_ids` |
+| `route_masters` | the `type=route_master` relations with a route of the output as a member, and the ones of the `modes` with no route member at all | `members` |
+| `stop_areas` | the `public_transport=stop_area` relations with a stop or platform of a route of the output as a member | `members`, `station_ids` (`{ "type", "id" }`), `stop_area_group_ids` |
+| `stations` | the `public_transport=station` nodes, ways and multipolygon relations that are members of those stop areas | |
+| `stop_area_groups` | the `public_transport=stop_area_group` relations with one of those stop areas as a member | `members` |
+
+A stop area, station or group that no route leads to is not loaded. `stop_area_group` is not in the PTv2 proposal: it is loaded, and all its checks are `custom` and `info`.
+
+A route is the GeoJSON `FeatureCollection` it always was. A station is a GeoJSON `Feature` (a `Point`, `Polygon` or `MultiPolygon`; `null` when its outline is not closed) with `id`, `id_type` (`n`, `w` or `r`), `tags`, `info` and `checker` in its `properties`. The other kinds are objects with `id`, `tags`, `info`, `members` (`{ "type", "id", "role" }`) and `checker`.
+
+`--layout` (`layout` in the options):
+
+```
+grouped (default)                      flat
+{                                      [
+  "routes": [ {...}, ... ],              { "kind": "route", ... },
+  "route_masters": [ {...}, ... ],       { "kind": "route_master", ... },
+  "stop_areas": [ {...}, ... ],          { "kind": "stop_area", ... },
+  "stations": [ {...}, ... ],            { "kind": "station", ... },
+  "stop_area_groups": [ {...}, ... ]     { "kind": "stop_area_group", ... }
+}                                      ]
+```
+
+`--format` (`format` in the options):
+
+| Format | Output | Layout |
+|---|---|---|
+| `json` (default) | one JSON document | `grouped` or `flat` |
+| `ndjson` | one object with its `kind` per line | always flat |
+| `msgpack` | [MessagePack](https://msgpack.org) of the same objects | `grouped`: one map; `flat`: one object after the other, for `msgpack.Unpacker` |
+| `sqlite` | a database file, `-o` is required | always the tables below |
+
+The SQLite tables: `routes`, `route_masters`, `stop_areas`, `stations` (primary key `osm_type`, `id`) and `stop_area_groups`, with `tags_json`, `info_json`, `members_json`, `checker_json`, `converter_json` and `stops_json` as JSON text and `geometry_wkb` as WKB; and the links `route_route_masters`, `route_stop_areas`, `stop_area_stations` and `stop_area_group_stop_areas`.
+
+```python
+import json, sqlite3, msgpack
+db = sqlite3.connect("ecuador.sqlite")
+routes = db.execute("SELECT r.id FROM routes r JOIN route_stop_areas l ON l.route_id = r.id WHERE l.stop_area_id = ?", (3000,))
+data = msgpack.unpack(open("ecuador.msgpack", "rb"))            # --layout grouped
+for o in msgpack.Unpacker(open("ecuador-flat.msgpack", "rb")):  # --layout flat
+    print(o["kind"])
+```
+
+Up to v5 the output was the array of routes alone: it is now `routes` of the grouped layout.
+
+The `checker` of every object and `properties.converter` of each route (absent when switched off) have the same shape:
 
 ```json
 {
@@ -230,6 +298,7 @@ An *itinerary way* is a way member with no role or `hail_and_ride` (`forward` an
 | tags | `roundtrip` | custom | info | `roundtrip=yes` if and only if the first and last stop are the same object. Skipped with fewer than 2 stops | `value` |
 | tags | `from_to_names` | custom | info | `from` is the `name` of the first stop or platform, `to` of the last. Skipped without `from`/`to` or stop names | `key`, `value`, `stop_name` |
 | tags | `route_master_tags` | custom | warning | `network`, `operator`, `ref` and `colour` are the same as on each route_master of the route, and `route` is its `route_master`; a tag only one of the two has is not compared. Skipped when the route is in no route_master | `key`, `value`, `route_master`, `route_master_value` |
+| tags | `route_multiple_masters` | custom | warning | the route is a member of at most one route_master | `route_masters` |
 | tags | `name_format` | ptv2 | warning | `name` is like `<ref>: <from> => <via> => <to>` (also `->`, `→`, `⇒`): `ref` is before the colon, the first and last parts are `from` and `to`, the parts between are the `;` separated values of `via`. Names are compared without what is in parentheses, and one may be a part of the other. Skipped without `name` | `reason`: `form`, `ref`, `from`, `to` or `via` |
 | tags | `schedule_tags` | custom | info, warning for invalid syntax | at least one of `opening_hours`, `interval` or `interval:conditional` is set (`info` when missing), and any `interval`, `interval:conditional` or `duration` follows OSM duration syntax (`warning` when invalid) | `reason`: `missing` or `invalid_value`; `key`, `value` |
 | members | `member_roles` | ptv2 | warning | every role is empty, `hail_and_ride`, `stop`, `stop_entry_only`, `stop_exit_only`, `platform`, `platform_entry_only` or `platform_exit_only` | `role` |
@@ -262,6 +331,51 @@ An *itinerary way* is a way member with no role or `hail_and_ride` (`forward` an
 | ways | `way_barriers` | custom | info | no node of a way is a `barrier` closed to the route: a barrier vehicles cannot pass (not `kerb`, `toll_booth`, `bus_trap`, `cattle_grid`...) or one with `access`, `vehicle`, `motor_vehicle`, `motorcar`, `psv` or `<route>` `no` or `private`, unless a more specific one of those tags opens it | `node`, `barrier`, `key`, `value` |
 
 The checks that need the ways are skipped when `has_ways` failed. A way listed more than once is not an issue.
+
+### Checks of what is linked
+
+They run with the checker of the routes (`"check": false` switches them off), once per object. The category and the severity are the ones of the proposal: *mandatory* is an error, *recommended* a warning, *optional* an info.
+
+Route master:
+
+| Group | Check | Category | Severity | Rule | `data` |
+|---|---|---|---|---|---|
+| tags | `required_tags` | ptv2 | error | `route_master=*` is set | `key` |
+| tags | `recommended_tags` | ptv2 | warning | `ref`, `name`, `operator`, `network` are set | `key` |
+| members | `member_types` | ptv2 | error | every member is a relation | |
+| members | `member_relations` | ptv2 | error | every member relation of the file is a `type=route` with `route` equal to `route_master` | `route`, `route_master` |
+| members | `member_roles` | ptv2 | error | no member has a role | |
+| members | `has_routes` | ptv2 | error | at least 1 relation member | |
+
+Stop area:
+
+| Group | Check | Category | Severity | Rule | `data` |
+|---|---|---|---|---|---|
+| tags | `required_tags` | ptv2 | error | `type=public_transport` is set | `key` |
+| tags | `recommended_tags` | ptv2 | warning | `name`, `ref` are set | `key` |
+| members | `member_roles` | ptv2 | warning | every role is empty, `stop` or `platform`; a stop position has `stop` and is a node, a platform has `platform`, a station has none | `expected` |
+| members | `has_stop_position` | ptv2 | warning | at least one stop position | |
+| members | `has_platform` | ptv2 | warning | at least one platform | |
+| members | `trivial_stop_area` | ptv2 | warning | not a single node member: its tags can be on the node | |
+| members | `routes_consistent` | custom | warning | the stop positions and the platforms of the stop area are of the same routes of the output. Not reported when one of the two sides is of no route | `only_stop_positions`, `only_platforms` |
+
+Station:
+
+| Group | Check | Category | Severity | Rule | `data` |
+|---|---|---|---|---|---|
+| tags | `area_or_building` | ptv2 | error | a way has `area=yes` or `building=*` | |
+| tags | `recommended_tags` | ptv2 | warning | `name` is set | `key` |
+| tags | `optional_tags` | ptv2 | info | `operator`, `network` are set | `key` |
+| geometry | `closed_outline` | ptv2 | error | the way, or every ring of the multipolygon, is closed | |
+
+Stop area group (not in the proposal: always `custom` and `info`):
+
+| Group | Check | Category | Severity | Rule | `data` |
+|---|---|---|---|---|---|
+| tags | `required_tags` | custom | info | `type=public_transport` is set | `key` |
+| tags | `recommended_tags` | custom | info | `name` is set | `key` |
+| members | `member_types` | custom | info | every member is a relation without a role | |
+| members | `has_stop_areas` | custom | info | at least 2 relation members | `count` |
 
 ### Converter
 
@@ -299,6 +413,8 @@ cargo fmt -- --check && cargo clippy --all-targets -- -D warnings -A clippy::ptr
 ```
 osmium cat -f pbf --overwrite -o tests/areas.pbf tests/areas.osm
 ```
+
+`tests/linked.pbf` is built the same way from `tests/linked.osm` (routes with their route masters, stop areas, stations and stop area groups); `tests/linked.json` has the same elements as OSM JSON.
 
 `tests/test.pbf` (two ptv2 routes from Ecuador):
 

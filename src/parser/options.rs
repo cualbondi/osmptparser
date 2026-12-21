@@ -2,6 +2,7 @@ use serde_json::{Map, Value};
 use std::collections::HashSet;
 
 use super::checker::CHECKS;
+use super::output::{Format, Layout};
 
 /// `route=*` values loaded when `modes` is not given
 pub const DEFAULT_MODES: [&str; 7] = [
@@ -27,6 +28,10 @@ pub struct Options {
     pub check: Option<CheckOptions>,
     /// converter (relation to linestring), `None` when switched off
     pub convert: Option<ConvertOptions>,
+    /// how the objects of the output are laid out
+    pub layout: Layout,
+    /// the format of the output
+    pub format: Format,
 }
 
 /// Options of the PTv2 checker
@@ -100,6 +105,8 @@ impl Default for Options {
             modes: DEFAULT_MODES.iter().map(|m| m.to_string()).collect(),
             check: Some(CheckOptions::default()),
             convert: Some(ConvertOptions::default()),
+            layout: Layout::default(),
+            format: Format::default(),
         }
     }
 }
@@ -235,6 +242,20 @@ impl Section {
         }
     }
 
+    /// the value of the string at `key`, its default when the key is omitted
+    fn parsed<T: Default + std::str::FromStr<Err = String>>(
+        &mut self,
+        key: &str,
+    ) -> Result<T, String> {
+        match self.keys.remove(key) {
+            None => Ok(T::default()),
+            Some(Value::String(text)) => text
+                .parse()
+                .map_err(|e| format!("\"{}\": {e}", self.key_path(key))),
+            Some(_) => Err(format!("\"{}\" must be a string", self.key_path(key))),
+        }
+    }
+
     fn count(&mut self, key: &str, default: usize) -> Result<usize, String> {
         match self.keys.remove(key) {
             None => Ok(default),
@@ -288,6 +309,8 @@ impl Options {
             modes: root.strings("modes")?.unwrap_or(Options::default().modes),
             check: root.section("check")?.map(check_options).transpose()?,
             convert: root.section("convert")?.map(convert_options).transpose()?,
+            layout: root.parsed("layout")?,
+            format: root.parsed("format")?,
         };
         root.finish()?;
         Ok(options)
@@ -418,9 +441,26 @@ mod tests {
                     "splice_loops": true,
                     "drive_back_spurs": { "max_length_share": 0.25 }
                 }
-            }
+            },
+            "layout": "grouped",
+            "format": "json"
         }"#;
         assert_eq!(Options::from_json(json).unwrap(), Options::default());
+    }
+
+    #[test]
+    fn layout_and_format() {
+        let options = Options::from_json(r#"{"layout": "flat", "format": "msgpack"}"#).unwrap();
+        assert_eq!(options.layout, Layout::Flat);
+        assert_eq!(options.format, Format::MessagePack);
+        assert_eq!(
+            Options::from_json(r#"{"layout": "nested"}"#).unwrap_err(),
+            "\"layout\": unknown layout \"nested\": it is grouped or flat"
+        );
+        assert_eq!(
+            Options::from_json(r#"{"format": 1}"#).unwrap_err(),
+            "\"format\" must be a string"
+        );
     }
 
     #[test]

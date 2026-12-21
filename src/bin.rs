@@ -2,7 +2,8 @@ extern crate num_cpus;
 use osmptparser::Options;
 use osmptparser::ParseStatus;
 use osmptparser::Parser;
-use osmptparser::PublicTransport;
+use osmptparser::PublicTransportSet;
+use osmptparser::{Format, Layout};
 use std::io::Write;
 use structopt::StructOpt;
 
@@ -48,6 +49,23 @@ struct Cli {
     /// Defaults to everything on (the same as a file with "{}"). See the README
     #[structopt(long = "config", parse(from_os_str))]
     config: Option<std::path::PathBuf>,
+
+    /// How the objects of filter-ptv2 are laid out: grouped (an object with one array for
+    /// each kind: routes, route_masters, stop_areas, stations, stop_area_groups) or flat
+    /// (one array of all of them, each with its "kind").
+    /// Defaults to the one of --config, or grouped
+    #[structopt(long = "layout")]
+    layout: Option<Layout>,
+
+    /// Format of the output of filter-ptv2: json, ndjson, msgpack or sqlite.
+    /// Defaults to the one of --config, or json
+    #[structopt(long = "format")]
+    format: Option<Format>,
+
+    /// Path to the file to write the output of filter-ptv2 to, instead of printing it.
+    /// Required with --format sqlite
+    #[structopt(short = "o", long = "output", parse(from_os_str))]
+    output: Option<std::path::PathBuf>,
 }
 
 fn invalid_input(message: String) -> std::io::Error {
@@ -61,6 +79,18 @@ fn ptv2_options(config: Option<&std::path::PathBuf>) -> std::io::Result<Options>
     };
     let json = std::fs::read_to_string(path)?;
     Options::from_json(&json).map_err(|e| invalid_input(format!("{}: {}", path.display(), e)))
+}
+
+#[cfg(feature = "sqlite")]
+fn write_sqlite(set: &PublicTransportSet, path: &std::path::Path) -> std::io::Result<()> {
+    set.write_sqlite(path).map_err(std::io::Error::other)
+}
+
+#[cfg(not(feature = "sqlite"))]
+fn write_sqlite(_set: &PublicTransportSet, _path: &std::path::Path) -> std::io::Result<()> {
+    Err(invalid_input(
+        "this build has no sqlite: build with the sqlite feature".to_string(),
+    ))
 }
 
 fn main() -> std::io::Result<()> {
@@ -81,42 +111,37 @@ fn main() -> std::io::Result<()> {
         }
         let options = ptv2_options(args.config.as_ref())?;
         let parser = Parser::new_ptv2(input_filename, cpus, &options)?;
-        let routes = parser.get_public_transports();
-        let mut out = std::io::stdout().lock();
-        writeln!(out, "[")?;
-        let mut first = true;
-        // serializing takes longer than checking and converting: one thread is not enough.
-        // In batches, for the output to start soon and never to be all in memory
-        for batch in routes.chunks(cpus * 8) {
-            let geojsons: Vec<String> = std::thread::scope(|scope| {
-                let threads: Vec<_> = batch
-                    .chunks(8)
-                    .map(|chunk| {
-                        scope.spawn(move || {
-                            let geojsons = chunk.iter().map(PublicTransport::to_geojson);
-                            geojsons.collect::<Vec<_>>()
-                        })
-                    })
-                    .collect();
-                let geojsons = threads.into_iter().flat_map(|t| t.join().unwrap());
-                geojsons.collect()
-            });
-            for geojson in geojsons {
-                if !first {
-                    writeln!(out, ",")?;
-                }
-                first = false;
-                write!(out, "  {}", geojson)?;
+        let set = parser.get_public_transport_set();
+        let layout = args.layout.unwrap_or(options.layout);
+        let format = args.format.unwrap_or(options.format);
+        match (format, &args.output) {
+            (Format::Sqlite, None) => {
+                return Err(invalid_input(
+                    "--format sqlite needs --output <file>".to_string(),
+                ));
+            }
+            (Format::Sqlite, Some(path)) => write_sqlite(&set, path)?,
+            (_, Some(path)) => {
+                let mut out = std::io::BufWriter::new(std::fs::File::create(path)?);
+                set.write(&mut out, layout, format, cpus)?;
+                out.flush()?;
+            }
+            (_, None) => {
+                let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+                set.write(&mut out, layout, format, cpus)?;
+                out.flush()?;
             }
         }
-        write!(out, "]")?;
-        out.flush()?;
         // the process ends here: freeing everything one by one first is time for nothing
-        std::mem::forget((parser, routes));
+        std::mem::forget((parser, set));
     } else {
-        if args.config.is_some() {
+        if args.config.is_some()
+            || args.layout.is_some()
+            || args.format.is_some()
+            || args.output.is_some()
+        {
             return Err(invalid_input(
-                "--config only applies to --filter-ptv2".to_string(),
+                "--config, --layout, --format and --output only apply to --filter-ptv2".to_string(),
             ));
         }
         let parser = Parser::new(input_filename, cpus, args.filter)?;

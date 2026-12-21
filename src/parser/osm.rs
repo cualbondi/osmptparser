@@ -8,10 +8,11 @@ use std::sync::Arc;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::Value;
 
+use super::linked::{self, Linked};
 use super::options::Options;
-use super::relation::{Member, RouteMaster};
+use super::relation::Member;
 use super::report::OsmType;
-use super::{NodeData, Parser, RelationData, RouteMasters, WayData};
+use super::{NodeData, Parser, RelationData, WayData};
 
 #[derive(Default)]
 struct Elements {
@@ -286,6 +287,17 @@ fn tags_of(tags: &HashMap<String, String>) -> impl Iterator<Item = (&str, &str)>
 impl Parser {
     /// like `new`, from the text of an OSM JSON or OSM XML document instead of the path of a file
     pub fn new_from_str(data: &str, cpus: usize, filters: String) -> io::Result<Self> {
+        Self::from_str(data, cpus, filters, false)
+    }
+
+    /// `new_from_str`, loading what is linked to the relations as well when they are
+    /// `ptv2` routes
+    pub(super) fn from_str(
+        data: &str,
+        cpus: usize,
+        filters: String,
+        ptv2: bool,
+    ) -> io::Result<Self> {
         let Elements {
             mut nodes,
             mut ways,
@@ -301,35 +313,33 @@ impl Parser {
         };
         let conditions = Self::parse_filters(&filters);
 
-        let mut route_masters = RouteMasters::default();
-        for relation in &relations {
-            if relation.tags.get("type").map(String::as_str) == Some("route_master") {
-                let routes = relation.members.iter();
-                let routes = routes.filter(|m| m.osm_type == OsmType::Relation);
-                for route in routes {
-                    let masters = route_masters.entry(route.id).or_default();
-                    masters.push(RouteMaster {
-                        id: relation.id,
-                        tags: relation.tags.clone(),
-                    });
-                }
-            }
-        }
+        let is_linked = |r: &&RelationData| linked::kind(tags_of(&r.tags), ptv2).is_some();
+        let candidates: Vec<RelationData> = relations.iter().filter(is_linked).cloned().collect();
+        let is_route = |r: &RelationData| r.tags.get("type").is_some_and(|t| t == "route");
+        let mode = |r: &RelationData| r.tags.get("route").cloned().unwrap_or_default();
+        let route_modes = relations.iter().filter(|_| ptv2);
+        let route_modes = route_modes
+            .map(|r| (r.id, is_route(r).then(|| mode(r))))
+            .collect();
         relations.retain(|r| {
             !r.ways.is_empty() && Self::matches_conditions(|| tags_of(&r.tags), &conditions)
         });
         relations.sort_by_key(|r| r.id);
+        let linked = Linked::new(&relations, candidates, route_modes);
 
         // as from a pbf: the ways of the relations found, without their metadata, apart
         // from the ways that match the filters themselves
         let way_ids: FxHashSet<u64> = relations
             .iter()
             .flat_map(|r| r.ways.iter().map(|(id, _)| *id))
+            .chain(linked.way_ids())
             .collect();
         let mut relations_ways = FxHashMap::default();
         for way in ways.iter().filter(|w| way_ids.contains(&w.id)) {
             let mut way = way.clone();
-            way.info = Arc::new(HashMap::new());
+            if !linked::keeps_info(&way.tags) {
+                way.info = Arc::new(HashMap::new());
+            }
             relations_ways.insert(way.id, way);
         }
         ways.retain(|w| {
@@ -340,6 +350,7 @@ impl Parser {
         let node_ids: FxHashSet<u64> = relations
             .iter()
             .flat_map(|r| r.stops.iter().map(|(id, _)| *id))
+            .chain(linked.node_ids())
             .chain(
                 relations_ways
                     .values()
@@ -354,7 +365,7 @@ impl Parser {
             relations_ways,
             ways,
             nodes,
-            route_masters,
+            linked,
             options: Options::default(),
             cpus,
         })
@@ -362,7 +373,7 @@ impl Parser {
 
     /// like `new_ptv2`, from the text of an OSM JSON or OSM XML document instead of the path of a file
     pub fn new_ptv2_from_str(data: &str, cpus: usize, options: &Options) -> io::Result<Self> {
-        let mut parser = Self::new_from_str(data, cpus, Self::ptv2_filters(options))?;
+        let mut parser = Self::from_str(data, cpus, Self::ptv2_filters(options), true)?;
         parser.options = options.clone();
         Ok(parser)
     }

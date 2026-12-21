@@ -541,7 +541,7 @@ fn check_and_convert_can_be_switched_off() {
     assert!(!properties.contains_key("parse_status"));
     assert_eq!(
         properties["checker"]["checks"].as_array().unwrap().len(),
-        37
+        38
     );
     assert_eq!(
         properties["converter"]["checks"].as_array().unwrap().len(),
@@ -619,4 +619,258 @@ fn osm_json_and_osm_xml_are_read_from_text() {
         assert_eq!(routes[0].info["version"], from_file[0].info["version"]);
         assert_eq!(routes[0].info["timestamp"], from_file[0].info["timestamp"]);
     }
+}
+
+fn linked(extension: &str) -> osmptparser::PublicTransportSet {
+    let file = format!("tests/linked.{extension}");
+    let parser = Parser::new_ptv2(&file, 2, &Options::default()).unwrap();
+    parser.get_public_transport_set()
+}
+
+/// (check, category, severity) of every issue of the report
+fn issues(report: &Option<Report>) -> Vec<(&str, &str, &str)> {
+    let issues = report.as_ref().unwrap().issues.iter();
+    issues
+        .map(|i| (i.check, i.category.unwrap(), i.severity.as_str()))
+        .collect()
+}
+
+#[test]
+fn the_set_has_what_is_linked_to_the_routes_once() {
+    let set = linked("pbf");
+    let ids = |routes: &[PublicTransport]| routes.iter().map(|r| r.id).collect::<Vec<_>>();
+    assert_eq!(ids(&set.routes), vec![1000, 1001, 1002]);
+    assert_eq!(set.routes[0].route_master_ids, vec![2000, 2002]);
+    assert_eq!(set.routes[0].stop_area_ids, vec![3000]);
+    assert_eq!(set.routes[1].stop_area_ids, vec![3000, 3001]);
+    assert!(set.routes[2].stop_area_ids.is_empty());
+
+    // the route_master of a mode that is loaded is there even without routes
+    let masters: Vec<u64> = set.route_masters.iter().map(|m| m.id).collect();
+    assert_eq!(masters, vec![2000, 2001, 2002]);
+    assert_eq!(set.route_masters[0].members.len(), 4);
+
+    // the stop area, the station and the group that no route leads to are not loaded
+    let areas: Vec<u64> = set.stop_areas.iter().map(|a| a.id).collect();
+    assert_eq!(areas, vec![3000, 3001]);
+    assert_eq!(set.stop_areas[0].stop_area_group_ids, vec![5000, 5001]);
+    let stations: Vec<(char, u64)> = set.stations.iter().map(|s| (s.id_type(), s.id)).collect();
+    assert_eq!(
+        stations,
+        vec![('n', 12), ('r', 4000), ('w', 101), ('w', 102)]
+    );
+    assert_eq!(set.stop_areas[0].station_ids.len(), 4);
+    let groups: Vec<u64> = set.stop_area_groups.iter().map(|g| g.id).collect();
+    assert_eq!(groups, vec![5000, 5001]);
+
+    use osmptparser::StationGeometry::{Point, Polygon};
+    assert_eq!(set.stations[0].geometry, Point((0.001, 0.0002)));
+    let Polygon(rings) = &set.stations[1].geometry else {
+        panic!("the multipolygon of two open ways is one polygon");
+    };
+    assert_eq!(rings[0].len(), 5);
+    assert!(matches!(set.stations[2].geometry, Polygon(_)));
+    assert_eq!(set.stations[3].geometry, osmptparser::StationGeometry::None);
+}
+
+#[test]
+fn what_is_linked_is_checked_by_the_proposal_and_the_groups_only_inform() {
+    let set = linked("pbf");
+    let route = issues(&set.routes[0].checker);
+    assert!(route.contains(&("route_multiple_masters", "custom", "warning")));
+
+    assert_eq!(
+        issues(&set.route_masters[0].checker),
+        vec![
+            ("recommended_tags", "ptv2", "warning"),
+            ("recommended_tags", "ptv2", "warning"),
+            ("recommended_tags", "ptv2", "warning"),
+            ("member_types", "ptv2", "error"),
+            ("member_relations", "ptv2", "error"),
+            ("member_roles", "ptv2", "error"),
+        ]
+    );
+    let no_routes = [("has_routes", "ptv2", "error")];
+    assert_eq!(issues(&set.route_masters[1].checker), no_routes);
+    // a relation that is not a route is a member
+    let not_a_route = [("member_relations", "ptv2", "error")];
+    assert_eq!(issues(&set.route_masters[2].checker), not_a_route);
+
+    let inconsistent = [("routes_consistent", "custom", "warning")];
+    assert_eq!(issues(&set.stop_areas[0].checker), inconsistent);
+    assert_eq!(
+        issues(&set.stop_areas[1].checker),
+        vec![
+            ("required_tags", "ptv2", "error"),
+            ("recommended_tags", "ptv2", "warning"),
+            ("recommended_tags", "ptv2", "warning"),
+            ("member_roles", "ptv2", "warning"),
+            ("has_stop_position", "ptv2", "warning"),
+            ("trivial_stop_area", "ptv2", "warning"),
+        ]
+    );
+
+    // the building with every tag has nothing to say, the open way has it all
+    assert!(issues(&set.stations[2].checker).is_empty());
+    assert_eq!(
+        issues(&set.stations[3].checker),
+        vec![
+            ("area_or_building", "ptv2", "error"),
+            ("recommended_tags", "ptv2", "warning"),
+            ("optional_tags", "ptv2", "info"),
+            ("optional_tags", "ptv2", "info"),
+            ("closed_outline", "ptv2", "error"),
+        ]
+    );
+
+    assert!(issues(&set.stop_area_groups[0].checker).is_empty());
+    let group = issues(&set.stop_area_groups[1].checker);
+    assert_eq!(group.len(), 5);
+    for group in &set.stop_area_groups {
+        let report = group.checker.as_ref().unwrap();
+        assert!(report.checks.iter().all(|c| c.category == Some("custom")));
+        assert!(issues(&group.checker)
+            .iter()
+            .all(|i| i.1 == "custom" && i.2 == "info"));
+    }
+}
+
+/// the grouped json of the set without the osm metadata, which osmium fills with zeros
+fn grouped(set: &osmptparser::PublicTransportSet) -> serde_json::Value {
+    use osmptparser::{Format, Layout};
+    let text = set.to_text(Layout::Grouped, Format::Json).unwrap();
+    let mut json: serde_json::Value = serde_json::from_str(&text).unwrap();
+    for objects in json.as_object_mut().unwrap().values_mut() {
+        for object in objects.as_array_mut().unwrap() {
+            if object.get("properties").is_some() {
+                object["properties"]["info"].take();
+            } else {
+                object["info"].take();
+            }
+        }
+    }
+    json
+}
+
+#[test]
+fn the_set_of_osm_json_and_osm_xml_is_the_one_of_the_pbf() {
+    let pbf = grouped(&linked("pbf"));
+    assert_eq!(pbf["stations"].as_array().unwrap().len(), 4);
+    assert_eq!(grouped(&linked("osm")), pbf);
+    assert_eq!(grouped(&linked("json")), pbf);
+}
+
+#[test]
+fn every_layout_and_format_has_the_same_objects() {
+    use osmptparser::{Format, Layout};
+    use serde_json::Value;
+    let set = linked("pbf");
+    let kinds = [
+        ("routes", "route"),
+        ("route_masters", "route_master"),
+        ("stop_areas", "stop_area"),
+        ("stations", "station"),
+        ("stop_area_groups", "stop_area_group"),
+    ];
+    let text = set.to_text(Layout::Grouped, Format::Json).unwrap();
+    let grouped: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(grouped.as_object().unwrap().len(), kinds.len());
+    // what the flat layout and ndjson have: every object with its kind
+    let mut flat = Vec::new();
+    for (name, kind) in kinds {
+        for object in grouped[name].as_array().unwrap() {
+            let mut with_kind = serde_json::Map::new();
+            with_kind.insert("kind".to_string(), kind.into());
+            with_kind.extend(object.as_object().unwrap().clone());
+            flat.push(Value::Object(with_kind));
+        }
+    }
+    assert_eq!(flat.len(), 14);
+
+    let text = set.to_text(Layout::Flat, Format::Json).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap(),
+        Value::Array(flat.clone())
+    );
+    for layout in [Layout::Grouped, Layout::Flat] {
+        let text = set.to_text(layout, Format::Ndjson).unwrap();
+        let lines = text.lines().map(|line| serde_json::from_str(line).unwrap());
+        assert_eq!(lines.collect::<Vec<Value>>(), flat);
+    }
+    // the threads of the cli write what one writes
+    let mut threaded = Vec::new();
+    set.write(&mut threaded, Layout::Flat, Format::Json, 4)
+        .unwrap();
+    assert_eq!(String::from_utf8(threaded).unwrap(), text_of(&set));
+
+    let msgpack = set.to_msgpack(Layout::Grouped);
+    assert!(msgpack.len() < serde_json::to_vec(&grouped).unwrap().len());
+    assert_eq!(rmp_serde::from_slice::<Value>(&msgpack).unwrap(), grouped);
+    let msgpack = set.to_msgpack(Layout::Flat);
+    let mut objects = Vec::new();
+    let mut rest = msgpack.as_slice();
+    while !rest.is_empty() {
+        objects.push(rmp_serde::from_read::<_, Value>(&mut rest).unwrap());
+    }
+    assert_eq!(objects, flat);
+
+    assert!(set.to_text(Layout::Grouped, Format::Sqlite).is_err());
+}
+
+fn text_of(set: &osmptparser::PublicTransportSet) -> String {
+    use osmptparser::{Format, Layout};
+    set.to_text(Layout::Flat, Format::Json).unwrap()
+}
+
+#[cfg(feature = "sqlite")]
+#[test]
+fn sqlite_has_a_table_for_each_kind_and_for_each_link() {
+    let set = linked("pbf");
+    let path = std::env::temp_dir().join(format!("osmptparser-{}.sqlite", std::process::id()));
+    // it replaces the file
+    std::fs::write(&path, "not a database").unwrap();
+    set.write_sqlite(&path).unwrap();
+    let db = rusqlite::Connection::open(&path).unwrap();
+    let count = |table: &str| -> i64 {
+        let sql = format!("SELECT count(*) FROM {table}");
+        db.query_row(&sql, [], |row| row.get(0)).unwrap()
+    };
+    assert_eq!(count("routes"), 3);
+    assert_eq!(count("route_masters"), 3);
+    assert_eq!(count("stop_areas"), 2);
+    assert_eq!(count("stations"), 4);
+    assert_eq!(count("stop_area_groups"), 2);
+    assert_eq!(count("route_route_masters"), 4);
+    assert_eq!(count("route_stop_areas"), 3);
+    assert_eq!(count("stop_area_stations"), 4);
+    assert_eq!(count("stop_area_group_stop_areas"), 3);
+
+    let sql = "SELECT r.id FROM routes r JOIN route_stop_areas l ON l.route_id = r.id
+        WHERE l.stop_area_id = 3000 ORDER BY r.id";
+    let mut routes = db.prepare(sql).unwrap();
+    let routes: Vec<u64> = routes
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .flatten()
+        .collect();
+    assert_eq!(routes, vec![1000, 1001]);
+
+    let sql = "SELECT tags_json, geometry_wkb FROM stations WHERE osm_type = 'node'";
+    let (tags, wkb): (String, Vec<u8>) = db
+        .query_row(sql, [], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap();
+    let tags: serde_json::Value = serde_json::from_str(&tags).unwrap();
+    assert_eq!(tags["name"], "Station node");
+    let mut point = vec![1, 1, 0, 0, 0];
+    point.extend(0.001f64.to_le_bytes());
+    point.extend(0.0002f64.to_le_bytes());
+    assert_eq!(wkb, point);
+    // a multilinestring of one line of three points
+    let sql = "SELECT geometry_wkb FROM routes WHERE id = 1000";
+    let wkb: Vec<u8> = db.query_row(sql, [], |r| r.get(0)).unwrap();
+    assert_eq!(wkb[..9], [1, 5, 0, 0, 0, 1, 0, 0, 0]);
+    assert_eq!(wkb[9..18], [1, 2, 0, 0, 0, 3, 0, 0, 0]);
+    assert_eq!(wkb.len(), 18 + 3 * 16);
+    drop(routes);
+    std::fs::remove_file(path).unwrap();
 }

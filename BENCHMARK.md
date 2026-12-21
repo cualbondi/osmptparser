@@ -5,9 +5,9 @@ This page compares the time and memory that osmptparser v5 (the native build and
 | Compared with | osmptparser is faster by | osmptparser uses this share of its memory | osmptparser implements this share of its PTv2 checks |
 |---|---:|---:|---:|
 | [JOSM validator](https://github.com/JOSM/josm) | 9.7× | 27% | 8/8 (100%) |
-| [PTNA](https://github.com/osm-ToniE/ptna) | 42× | 25% | 54/60 (90%) |
-| [pt_assistant](https://github.com/JOSM/pt_assistant) | 87× | 11% | 7/8 (88%) |
-| [Osmose](https://github.com/osmose-qa/osmose-backend) | 488× | not measured | 5/6 (83%) |
+| [PTNA](https://github.com/osm-ToniE/ptna) | 42× | 25% | 60/60 (100%) |
+| [pt_assistant](https://github.com/JOSM/pt_assistant) | 87× | 11% | 8/8 (100%) |
+| [Osmose](https://github.com/osmose-qa/osmose-backend) | 488× | not measured | 6/6 (100%) |
 
 The speed column divides the average [routes per second](#routes-per-second) of the native osmptparser build by the average of the other tool. The memory column divides the average [peak memory](#peak-memory) of the native build by the average of the other tool. Both averages are over the four datasets, or over the three cities for pt_assistant, which has no Argentina result. The last column is not measured: it comes from the [comparison of checks](#compatibility), a reading of the source of each tool.
 
@@ -177,6 +177,19 @@ osmptparser checker results per dataset, by the `category` of the check (`ptv2`:
 
 The wasm build gives the same counts as the native build in every cell of both tables. For this count it ran in Node 22, not in Chrome, on the XML route extracts.
 
+### Output formats
+
+Not part of the runs above: one run on a later Geofabrik Argentina extract (439 MB), on another machine, of `--filter-ptv2` with each `--format`. The output has 4,070 routes, 770 route masters, 10,793 stop areas, 591 stations and 17 stop area groups; the routes refer to stop areas 37,586 times, and one stop area is of 91 routes. Python time is the best of 3 to load the whole file into objects with Python 3 (`json`, `orjson`, `msgpack`, `sqlite3`).
+
+| Format | Wall s | File MB | Python load s |
+|---|---:|---:|---|
+| `json`, the routes alone (before the linked objects) | 4.6 | 180.3 | |
+| `json` | 5.3 | 194.7 | 4.1 `json`, 3.0 `orjson` |
+| `ndjson` | 5.7 | 194.9 | 7.9 `json`, 4.2 `orjson` |
+| `msgpack` | 5.6 | 135.6 | 2.4 |
+| `msgpack --layout flat` | 5.5 | 135.8 | 2.3 (`Unpacker`) |
+| `sqlite` | 8.7 | 160.1 | 0.14 to fetch every row without decoding its JSON columns; a join by stop area takes under 0.01 |
+
 ## What the numbers do not show
 
 - **Different checks.** Each tool has its own rule set. Osmose's analyser runs spatial SQL that the others do not, and PTNA is built to compare routes with a list of expected lines, which this benchmark did not give it.
@@ -248,11 +261,13 @@ The number of checks of each tool per category, and how many of them osmptparser
 
 | Tool | PTv2 checks | PTv2 implemented | Custom checks | Custom implemented | All checks | All implemented | Of which ☑️ | Of which ≈ |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| osmptparser | 18 | | 18 | | 36 | | | |
+| osmptparser | 34 | | 25 | | 59 | | | |
 | JOSM validator | 8 | **8/8 (100%)** | 5 | **3/5 (60%)** | 13 | **11/13 (85%)** | 2 | 2 |
-| pt_assistant | 8 | **7/8 (88%)** | 13 | **8/13 (62%)** | 21 | **15/21 (71%)** | 1 | 1 |
-| Osmose | 6 | **5/6 (83%)** | 6 | **6/6 (100%)** | 12 | **11/12 (92%)** | 3 | 2 |
-| PTNA | 60 | **54/60 (90%)** | 127 | **46/127 (36%)** | 187 | **100/187 (53%)** | 0 | 10 |
+| pt_assistant | 8 | **8/8 (100%)** | 13 | **9/13 (69%)** | 21 | **17/21 (81%)** | 2 | 2 |
+| Osmose | 6 | **6/6 (100%)** | 6 | **6/6 (100%)** | 12 | **12/12 (100%)** | 3 | 2 |
+| PTNA | 60 | **60/60 (100%)** | 127 | **47/127 (37%)** | 187 | **107/187 (57%)** | 0 | 10 |
+
+The osmptparser row counts the 38 checks of a route and the 21 of what is linked to it: 6 of a route_master, 7 of a stop area, 4 of a station and 4 of a stop area group.
 
 Most of the PTNA custom checks that osmptparser lacks are not about one route: they compare with a list of expected routes, check tag syntax, `gtfs:*` tags, the route_master or `route_ref` on stops.
 
@@ -281,7 +296,7 @@ Most of the PTNA custom checks that osmptparser lacks are not about one route: t
 | ❌ | 1702 Empty role found when expecting one of ... | not applicable: an empty role is the itinerary in PTv2 |
 | ❌ | 1710 Relations build circular dependencies | not added: generic OSM validation, a route has no relation itinerary members |
 
-#### pt_assistant: PTv2 checks (7/8 (88%) implemented)
+#### pt_assistant: PTv2 checks (8/8 (100%) implemented)
 
 | | Check | osmptparser check, or why not |
 |---|---|---|
@@ -292,9 +307,9 @@ Most of the PTNA custom checks that osmptparser lacks are not about one route: t
 | ✔️ | 37041 Route should start and end with a stop_position | `route_ends_at_stops`, `has_stops` |
 | ✔️ | 37043 Relation member roles | `member_roles`, `member_types` |
 | ☑️ | 37051 Stop_position is not part of a way | `stops_on_ways`; pt_assistant looks at every `public_transport=stop_position` node of the data, in a route or not, and reports it when it is a node of no road or railway at all; osmptparser reports a stop of a route that is not a node of a way of that route |
-| ❌ | 37062/37063 Stop area relation has no stop position / no platform | not added: a check of stop_area relations, same reason |
+| ☑️ | 37062/37063 Stop area relation has no stop position / no platform | `has_stop_position`, `has_platform` of the stop area; for the stop areas of a stop or platform of a route. pt_assistant checks every stop area relation of the data, and only with `pt_assistant.stop-area-tests` on |
 
-#### pt_assistant: custom checks (8/13 (62%) implemented)
+#### pt_assistant: custom checks (9/13 (69%) implemented)
 
 | | Check | osmptparser check, or why not |
 |---|---|---|
@@ -306,24 +321,24 @@ Most of the PTNA custom checks that osmptparser lacks are not about one route: t
 | ✔️ | 37052 Platform should not be part of a way | `platforms_off_ways` |
 | ✔️ | 37053 Stop not served | `stops_near_route`; stricter: pt_assistant reports a stop (its platform, its stop_position or both) when no way of the route has a node within about 400 m of it (a box that grows to 0.004°); a stop_position that is near the route but not on one of its ways is not reported. osmptparser reports at 50 m |
 | ≈ | 37054 Problem in the route segment (stop-by-stop) | `ways_connected`, `ways_sorted`, `oneway_direction`, `stops_order`; pt_assistant reports the broken segment between two stops; osmptparser reports the cause on the whole route |
-| ❌ | 37061 Stop position or platform is not part of a stop area relation | not added: needs more than the route: `public_transport=stop_area` relations, which osmptparser does not load. Off by default in pt_assistant (`pt_assistant.stop-area-tests`) |
-| ❌ | 37064 Route relations of stop position and platform in a stop area differ | not added: same reason |
+| ≈ | 37064 Route relations of stop position and platform in a stop area differ | `routes_consistent` of the stop area; it compares the routes of the output, and does not report a stop area with stop positions in routes and no platform in any, which pt_assistant does |
+| ❌ | 37061 Stop position or platform is not part of a stop area relation | not added: stop areas are optional in the proposal, and most stops have none. Off by default in pt_assistant (`pt_assistant.stop-area-tests`) |
 | ❌ | 37065 Route ref (`route_ref`) of the stop does not match the routes | not added: needs more than the route: all the routes that serve the stop |
 | ❌ | 37070-37072 GPX itinerary and stops | out of scope: compares with a GPX track loaded in the editor |
 | ❌ | 37073-37075 GTFS stops missing, extra or in another order | out of scope: compares with a GTFS feed loaded in the editor |
 
 Not counted: codes 3701 (a gap in the route) and 3702 (two route relations with identical members) of `BicycleFootRouteValidatorTest`, another validator test of the plugin, which the benchmark did not run. It checks bicycle, foot and horse routes, not public transport routes.
 
-#### Osmose: PTv2 checks (5/6 (83%) implemented)
+#### Osmose: PTv2 checks (6/6 (100%) implemented)
 
 | | Check | osmptparser check, or why not |
 |---|---|---|
 | ✔️ | 4: Public transport relation route not in route_master relation | `route_master` |
 | ✔️ | 9: The stop is not part of a way | `stops_on_ways` |
+| ✔️ | 3: Non route relation member in route_master relation | `member_types`, `member_relations` of the route_master |
 | ☑️ | 7: The stop_position is not part of a way | `stops_on_ways`; when the stop is a member of the route |
 | ☑️ | 10: Stop position without platform nor bus stop | `stop_platform_pairs`, `stop_platform_pairs_near`; within a route; Osmose looks for any platform near any stop position of the database, member of a route or not |
 | ≈ | 11: The stops may not be in the right order | `platforms_order`; less strict than Osmose on purpose: Osmose projects each platform on the nearest point of the whole route, so it flags platforms of routes that drive a street out and back; osmptparser reports a platform only when it is wrong on every pass |
-| ❌ | 3: Non route relation member in route_master relation | not added: a check of the route_master relation itself; osmptparser reports per route |
 
 #### Osmose: custom checks (6/6 (100%) implemented)
 
@@ -336,7 +351,7 @@ Not counted: codes 3701 (a gap in the route) and 3702 (two route relations with 
 | ☑️ | 6: The bus stop is part of a way, it should have public_transport=stop_position tag | `platforms_off_ways`, `stop_tags`; when the node is a member of the route; Osmose scans every `highway=bus_stop` node of the database |
 | ≈ | 12: The platform is not on the right side of the road | `platforms_side`; less strict than Osmose on purpose: Osmose projects each platform on the nearest point of the whole route, so it flags platforms of routes that drive a street out and back; osmptparser reports a platform only when it is wrong on every pass |
 
-#### PTNA: PTv2 checks (54/60 (90%) implemented)
+#### PTNA: PTv2 checks (60/60 (100%) implemented)
 
 | | Check | osmptparser check, or why not |
 |---|---|---|
@@ -392,16 +407,16 @@ Not counted: codes 3701 (a gap in the route) and 3702 (two route relations with 
 | ✔️ | `ptv2.via_name_more` | `name_format` |
 | ✔️ | `ptv2.via_part_differs` | `name_format` |
 | ✔️ | `ptv2.via_part_mismatch` | `name_format` |
+| ✔️ | `master.has_nodes` | `member_types` of the route_master |
+| ✔️ | `master.has_ways` | `member_types` of the route_master |
+| ✔️ | `master.has_relations` | `member_relations` of the route_master |
+| ✔️ | `master.members_with_role` | `member_roles` of the route_master |
+| ✔️ | `master.members_with_role_list` | `member_roles` of the route_master |
+| ✔️ | `master.no_routes` | `has_routes` of the route_master |
 | ≈ | `route.no_ways` | `has_ways`; a route of a single way is not reported: it is valid |
 | ≈ | `route.one_way` | `has_ways`; a route of a single way is not reported: it is valid |
-| ❌ | `master.has_nodes` | not added: a check of the route_master relation itself; osmptparser reports per route and has no report to put it in |
-| ❌ | `master.has_relations` | not added: a check of the route_master relation itself; osmptparser reports per route and has no report to put it in |
-| ❌ | `master.has_ways` | not added: a check of the route_master relation itself; osmptparser reports per route and has no report to put it in |
-| ❌ | `master.members_with_role` | not added: a check of the route_master relation itself; osmptparser reports per route and has no report to put it in |
-| ❌ | `master.members_with_role_list` | not added: a check of the route_master relation itself; osmptparser reports per route and has no report to put it in |
-| ❌ | `master.no_routes` | not added: a check of the route_master relation itself; osmptparser reports per route and has no report to put it in |
 
-#### PTNA: custom checks (46/127 (36%) implemented)
+#### PTNA: custom checks (47/127 (37%) implemented)
 
 | | Check | osmptparser check, or why not |
 |---|---|---|
@@ -443,6 +458,7 @@ Not counted: codes 3701 (a gap in the route) and 3702 (two route relations with 
 | ✔️ | `ptv2.to_mismatch_platform` | `from_to_names` |
 | ✔️ | `route.suspicious_construction` | `way_types` |
 | ✔️ | `route.way_type` | `way_suitable`; reasons `highway` and `service` |
+| ✔️ | `route.in_multiple_masters` | `route_multiple_masters` |
 | ≈ | `access.way_designated` | `way_access`; PTNA also reads `motorcar`, `:conditional` and lane tags |
 | ≈ | `access.way_no_psv` | `way_access`; PTNA also reads `motorcar`, `:conditional` and lane tags |
 | ≈ | `ptv2.roundtrip_not_same_stops` | `roundtrip`; same rule (same first and last stop); PTNA also measures how far apart the two ends are |
@@ -488,7 +504,6 @@ Not counted: codes 3701 (a gap in the route) and 3702 (two route relations with 
 | ❌ | `ptv2.roundabout_twice` | not added: PTNA asks for roundabouts to be split at the entry and exit and for a motorway after a motorway_link; the wiki accepts a whole roundabout as a member, and `ways_sorted` already reports a roundabout that does not connect |
 | ❌ | `ptv2.tag_undefined_for_route` | not added: `roundtrip`/`interval` style tags PTNA considers undefined |
 | ❌ | `ptv2.way_into_roundabout` | not added: PTNA asks for roundabouts to be split at the entry and exit and for a motorway after a motorway_link; the wiki accepts a whole roundabout as a member, and `ways_sorted` already reports a roundabout that does not connect |
-| ❌ | `route.in_multiple_masters` | not added: needs more than the route: the other routes of the file |
 | ❌ | `route.multiple_no_master` | out of scope: needs a list of the expected routes (PTNA CSV or GTFS) |
 | ❌ | `route.multiple_no_ptv2` | out of scope: needs a list of the expected routes (PTNA CSV or GTFS) |
 | ❌ | `route.multiple_not_in_master` | out of scope: needs a list of the expected routes (PTNA CSV or GTFS) |
