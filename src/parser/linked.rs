@@ -102,10 +102,13 @@ impl Linked {
         for candidate in candidates {
             match kind(tags_of(&candidate.tags), true) {
                 Some(Kind::RouteMaster) => {
+                    let pos = linked.route_masters.len();
                     let relations = candidate.members.iter();
                     for member in relations.filter(|m| m.osm_type == OsmType::Relation) {
                         let masters = linked.masters_of.entry(member.id).or_default();
-                        masters.push(linked.route_masters.len());
+                        if masters.last() != Some(&pos) {
+                            masters.push(pos);
+                        }
                     }
                     linked.route_masters.push(candidate);
                 }
@@ -228,7 +231,10 @@ impl Parser {
             .map(|data| {
                 for member in &data.members {
                     if member.osm_type == OsmType::Relation {
-                        groups_of.entry(member.id).or_default().push(data.id);
+                        let groups = groups_of.entry(member.id).or_default();
+                        if groups.last() != Some(&data.id) {
+                            groups.push(data.id);
+                        }
                     }
                 }
                 let mut group = StopAreaGroup {
@@ -268,8 +274,10 @@ impl Parser {
                 })
                 .collect();
             let stations = members.iter().filter(|m| m.tags.is_some_and(is_station));
-            let stations: Vec<(OsmType, u64)> =
+            let mut stations: Vec<(OsmType, u64)> =
                 stations.map(|m| (m.member.osm_type, m.member.id)).collect();
+            stations.sort_by_key(|(osm_type, id)| (osm_type.as_str(), *id));
+            stations.dedup();
             station_ids.extend(stations.iter().copied());
             let mut area = StopArea {
                 id: data.id,
