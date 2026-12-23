@@ -262,7 +262,7 @@ A check of a tool is one message type in its source: a PTNA message key, an Osmo
 
 Every check is in one of two categories, the same two that osmptparser reports in `category` (see the README):
 
-- **PTv2:** the rule is in the [PTv2 proposal](https://wiki.openstreetmap.org/wiki/Proposal:Public_Transport).
+- **PTv2:** the rule is in the [PTv2 proposal](https://wiki.openstreetmap.org/wiki/Proposal:Public_Transport). Rules from the proposal that are disputed as de-facto post-standard practices are additionally flagged `"questioned": true` and reported at `info` severity (see [ptv2-questioned.md](ptv2-questioned.md)).
 - **Custom:** it is not. It comes from another wiki page or from the tool itself.
 
 A check of another tool takes the category of the osmptparser check that implements it. A check that osmptparser does not implement was put in a category by reading the proposal.

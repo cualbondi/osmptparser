@@ -54,6 +54,11 @@ pub const CHECKS: [(&str, &str, &str); 38] = [
     ("way_barriers", "ways", "custom"),
 ];
 
+/// checks whose PTv2 rule is disputed as a de-facto post-standard practice (see `ptv2-questioned.md`)
+fn is_questioned(check: &str) -> bool {
+    check == "name_format"
+}
+
 const ROLES: [&str; 8] = [
     "",
     "hail_and_ride",
@@ -421,6 +426,7 @@ impl<'a> Route<'a> {
             check,
             group: CHECKS.iter().find(|c| c.0 == check).map(|c| c.1),
             category: CHECKS.iter().find(|c| c.0 == check).map(|c| c.2),
+            questioned: is_questioned(check),
             severity,
             message,
             elements: members
@@ -560,8 +566,9 @@ impl<'a> Route<'a> {
             return Err(HAS_STOPS_FAILED.to_string());
         }
         let (first, last) = (stops[0], stops[stops.len() - 1]);
+        let same_stop = first.osm_type == last.osm_type && first.id == last.id;
         let value = tag(&self.relation.tags, "roundtrip");
-        let message = match (first == last, value == Some("yes")) {
+        let message = match (same_stop, value == Some("yes")) {
             (true, false) => "the first and last stop are the same but roundtrip is not yes",
             (false, true) => "roundtrip is yes but the first and last stop are not the same",
             _ => return Ok(Vec::new()),
@@ -1397,7 +1404,7 @@ impl<'a> Route<'a> {
         let issue = |reason: &str, message: String| {
             self.issue(
                 "name_format",
-                Severity::Warning,
+                Severity::Info,
                 message,
                 &[],
                 json!({ "reason": reason }),
@@ -1793,7 +1800,8 @@ pub fn check(relation: &Relation, options: &CheckOptions) -> Report {
     let route = Route::new(relation, options);
     let mut report = Report::default();
     for (id, group, category) in CHECKS {
-        let check = Check::new(id, Some(group), Some(category), None);
+        let mut check = Check::new(id, Some(group), Some(category), None);
+        check.questioned = is_questioned(id);
         if !options.is_enabled(id) {
             report.skip(check, "disabled");
             continue;
@@ -2207,6 +2215,32 @@ mod tests {
         let issue = fails(&report, "roundtrip", Status::Info, &[("node", 11); 2]);
         assert!(issue.data["value"].is_null());
         let report = route.tag("roundtrip", "yes").check();
+        assert_eq!(status(&report, "roundtrip"), Status::Ok);
+
+        // same first and last stop with entry_only / exit_only roles (as mapped on roundtrips)
+        let entry = match platform(101, 0.0, "A") {
+            M::Node(n) => M::Node(Node {
+                role: "platform_entry_only".to_string(),
+                ..n
+            }),
+            other => other,
+        };
+        let exit = match platform(101, 0.0, "A") {
+            M::Node(n) => M::Node(Node {
+                role: "platform_exit_only".to_string(),
+                ..n
+            }),
+            other => other,
+        };
+        let plat_loop = good()
+            .remove(2)
+            .remove(0)
+            .set(0, entry)
+            .set(1, exit)
+            .tag("to", "A");
+        let report = plat_loop.check();
+        fails(&report, "roundtrip", Status::Info, &[("node", 101); 2]);
+        let report = plat_loop.tag("roundtrip", "yes").check();
         assert_eq!(status(&report, "roundtrip"), Status::Ok);
 
         // fewer than 2 stops
@@ -2721,7 +2755,20 @@ mod tests {
     fn name_format() {
         let reason = |route: Fixture| {
             let report = route.check();
-            let issue = fails(&report, "name_format", Status::Warning, &[]);
+            let check = report.check("name_format").unwrap();
+            assert!(check.questioned);
+            let issue = fails(&report, "name_format", Status::Info, &[]);
+            assert!(issue.questioned);
+            let json = report.to_json();
+            assert_eq!(
+                json["issues"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|i| i["check"] == "name_format")
+                    .unwrap()["questioned"],
+                json!(true)
+            );
             issue.data["reason"].as_str().unwrap().to_string()
         };
         assert_eq!(reason(good().tag("name", "Bus 1")), "form");

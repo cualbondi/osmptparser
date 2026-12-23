@@ -80,6 +80,8 @@ pub struct Check {
     pub category: Option<&'static str>,
     /// the v4 parse status code this check replaces, where there is one (converter only)
     pub code: Option<u64>,
+    /// true when the rule is in the PTv2 proposal but disputed as a de-facto post-standard practice
+    pub questioned: bool,
     pub status: Status,
 }
 
@@ -98,6 +100,7 @@ pub struct Issue {
     pub check: &'static str,
     pub group: Option<&'static str>,
     pub category: Option<&'static str>,
+    pub questioned: bool,
     pub severity: Severity,
     /// English, for humans. Not stable.
     pub message: String,
@@ -163,6 +166,7 @@ impl Check {
             group,
             category,
             code,
+            questioned: false,
             status: Status::Ok,
         }
     }
@@ -178,6 +182,9 @@ impl Check {
         }
         if let Some(code) = self.code {
             json.insert("code".to_string(), json!(code));
+        }
+        if self.questioned {
+            json.insert("questioned".to_string(), json!(true));
         }
         json.insert("status".to_string(), json!(self.status.as_str()));
         if let Status::Skipped(reason) = &self.status {
@@ -208,6 +215,9 @@ impl Issue {
         }
         if let Some(category) = self.category {
             json.insert("category".to_string(), json!(category));
+        }
+        if self.questioned {
+            json.insert("questioned".to_string(), json!(true));
         }
         json.insert("severity".to_string(), json!(self.severity.as_str()));
         json.insert("message".to_string(), json!(self.message));

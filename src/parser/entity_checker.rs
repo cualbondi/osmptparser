@@ -72,6 +72,7 @@ fn issue(
         check,
         group: listed.map(|c| c.1),
         category: listed.map(|c| c.2),
+        questioned: false,
         severity,
         message,
         elements: members
