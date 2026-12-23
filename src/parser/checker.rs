@@ -1466,6 +1466,7 @@ impl<'a> Route<'a> {
                 self.tags(m).is_some_and(|tags| {
                     tag(tags, "public_transport") == Some("platform")
                         && tag(tags, self.mode) != Some("yes")
+                        && !(self.mode == "bus" && tag(tags, "highway") == Some("bus_stop"))
                 })
             })
             .map(|m| {
@@ -2759,6 +2760,14 @@ mod tests {
         // only asked of the modes that have their own key on a platform
         let untagged = with_tags(platform(101, 0.0, "A"), &[("public_transport", "platform")]);
         let report = good().tag("route", "train").set(1, untagged).check();
+        assert_eq!(status(&report, "platform_mode"), Status::Ok);
+
+        // highway=bus_stop already implies bus=yes on a bus route
+        let bus_stop = with_tags(
+            platform(101, 0.0, "A"),
+            &[("public_transport", "platform"), ("highway", "bus_stop")],
+        );
+        let report = good().set(1, bus_stop).check();
         assert_eq!(status(&report, "platform_mode"), Status::Ok);
     }
 
