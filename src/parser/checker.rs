@@ -747,27 +747,30 @@ impl<'a> Route<'a> {
         let rules = [
             (
                 self.route_stops().len() < 2,
+                Severity::Warning,
                 "stops",
                 "the route has fewer than 2 stops",
             ),
             (
                 self.stops.is_empty(),
+                Severity::Info,
                 "stop_positions",
                 "the route has no stop positions",
             ),
             (
                 self.platforms.is_empty(),
+                Severity::Warning,
                 "platforms",
                 "the route has no platforms",
             ),
         ];
         rules
             .iter()
-            .filter(|(broken, _, _)| *broken)
-            .map(|(_, missing, message)| {
+            .filter(|(broken, _, _, _)| *broken)
+            .map(|(_, severity, missing, message)| {
                 self.issue(
                     "has_stops",
-                    Severity::Warning,
+                    *severity,
                     message.to_string(),
                     &[],
                     json!({ "missing": missing }),
@@ -2333,7 +2336,8 @@ mod tests {
         assert_eq!(issue.data["missing"], "platforms");
         // no stop positions
         let report = good().remove(2).remove(0).check();
-        assert_eq!(missing(&report), vec!["stop_positions"]);
+        let issue = fails(&report, "has_stops", Status::Info, &[]);
+        assert_eq!(issue.data["missing"], "stop_positions");
         // one stop
         let report = good().remove(3).remove(2).check();
         assert_eq!(missing(&report), vec!["stops"]);

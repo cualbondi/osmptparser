@@ -305,7 +305,7 @@ An *itinerary way* is a way member with no role or `hail_and_ride` (`forward` an
 | members | `member_order` | ptv2 | warning | all stops and platforms come before the first itinerary way | |
 | members | `member_types` | ptv2 | error | stops are nodes, itinerary members are ways, a relation is only allowed as a platform | `role`, `type` |
 | members | `has_ways` | ptv2 | error | at least 1 itinerary way | |
-| members | `has_stops` | ptv2 | warning | at least 2 stops, at least one stop member, at least one platform member | `missing`: `stops`, `stop_positions` or `platforms` |
+| members | `has_stops` | ptv2 | warning, info when missing stop positions | at least 2 stops, at least one stop member (`info` when missing), at least one platform member | `missing`: `stops`, `stop_positions` or `platforms` |
 | members | `stop_platform_pairs` | ptv2 | warning | every stop member is immediately followed by a platform member | |
 | members | `stop_platform_pairs_near` | custom | info | a stop and the platform right after it are at most `max_distance_m` apart | `distance_m` |
 | stops | `stop_tags` | ptv2 | error, warning for a legacy tag | stops have `public_transport=stop_position`, platforms `public_transport=platform` | `role`, `public_transport` |
