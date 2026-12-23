@@ -1,4 +1,23 @@
-## v6.0.0
+## v6.0.3 (2026-12-23)
+
+Mark `name_format` as questioned info and fix roundtrip role comparison.
+
+ - Changed: `name_format` check is now categorized as `questioned` (`Severity::Info`) and documented in `ptv2-questioned.md`.
+ - Fixed: roundtrip stop/platform role comparison in checker.
+
+## v6.0.2 (2026-12-23)
+
+Skip redundant `platform_mode` info on `highway=bus_stop` bus platforms.
+
+ - Changed: `platform_mode` no longer flags bus route platforms that already have `highway=bus_stop`.
+
+## v6.0.1 (2026-12-23)
+
+Downgrade missing stop positions in `has_stops` from Warning to Info.
+
+ - Changed: `has_stops` reports missing `stop_position` members as `Severity::Info` instead of `Severity::Warning` (missing platforms and fewer than 2 stops remain warnings).
+
+## v6.0.0 (2026-12-21)
 
 Normalized PTv2 output with linked relations (`route_master`, `stop_area`, `station`, `stop_area_group`) and multiple output formats. Breaking release.
 
@@ -8,19 +27,19 @@ Normalized PTv2 output with linked relations (`route_master`, `stop_area`, `stat
  - Added: `--layout grouped|flat` (default `grouped`), `--format json|ndjson|msgpack|sqlite` (default `json`), and `-o/--output` (required for `sqlite`); the same `layout`/`format` options work in `--config` JSON. SQLite output is gated behind the default `sqlite` Cargo feature (disabled on `wasm32`).
  - Added: wasm `ptv2_msgpack()` returning MessagePack bytes.
 
-## v5.1.0
+## v5.1.0 (2026-12-18)
 
 Add `schedule_tags` checker rule
 
  - Added: `schedule_tags` (`group: "tags"`, `category: "custom"`): reports `info` when none of `opening_hours`, `interval` or `interval:conditional` is set, and `warning` when `interval`, `interval:conditional` or `duration` has invalid OSM duration syntax.
 
-## v5.0.1
+## v5.0.1 (2026-12-16)
 
 Bugfix: do not emit 0 m `gaps_joined` warnings when `from_node == to_node`
 
  - Fixed: `join_ways` no longer records a gap in `gaps_joined` (or duplicates the shared node in the linestring) when two joined pieces share an endpoint node; `Line::joined` downgrades `Joined`/`JoinedSorted` to `Ok`/`Sorted` when no actual gaps were joined.
 
-## v5.0.0
+## v5.0.0 (2026-12-13)
 
 PTv2 checker, converter report and options. Breaking release.
 
@@ -44,7 +63,7 @@ PTv2 checker, converter report and options. Breaking release.
  - Added: check options `ways_end_near_platforms.max_distance_m` (30) and `platforms_side.driving_side` (`right` or `left`); `DrivingSide` exported at the crate root.
  - Added: `Relation::route_masters` (id and tags of the `type=route_master` relations the route is a member of) and `RouteMaster`, exported at the crate root.
 
-## v4.3.1
+## v4.3.1 (2026-12-10)
 
 Performance fix for large broken routes
 
