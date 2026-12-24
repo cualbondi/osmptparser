@@ -441,7 +441,7 @@ impl Parser {
 
     /// the filters of the public transport v2 routes of `options.modes`
     fn ptv2_filters(options: &Options) -> String {
-        format!("name&!route_master&route={}", options.modes.join(","))
+        format!("!route_master&route={}", options.modes.join(","))
     }
 
     /// creates internal cache by parsing public transport v2 from pbf file in the `pbf_filename` path, in parallel with `cpus` threads.

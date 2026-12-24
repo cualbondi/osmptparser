@@ -11,7 +11,9 @@ Some rules in the original approved [Public Transport v2 (PTv2) proposal](https:
 
 ---
 
-## `name_format` — Descriptive `name` tag on route relations
+## `name_format` and missing `name` in `recommended_tags` — Descriptive `name` tag on route relations
+
+Both `name_format` (checking `<vehicle type> <ref>: <from> => <to>`) and the missing-`name` finding in `recommended_tags` are reported at `info` severity with `"questioned": true` for the same reason: routes without an official operator name are increasingly left without a `name` tag, relying on `ref`, `from`, `via`, and `to` instead.
 
 ### What the PTv2 proposal specified
 
