@@ -520,13 +520,22 @@ impl<'a> Route<'a> {
         );
         keys.filter(|key| !self.relation.tags.contains_key(**key))
             .map(|key| {
-                self.issue(
+                let is_name = *key == "name";
+                let mut issue = self.issue(
                     "recommended_tags",
-                    Severity::Warning,
+                    if is_name {
+                        Severity::Info
+                    } else {
+                        Severity::Warning
+                    },
                     format!("{key} is not set"),
                     &[],
                     json!({ "key": key }),
-                )
+                );
+                if is_name {
+                    issue.questioned = true;
+                }
+                issue
             })
             .collect()
     }
@@ -1445,21 +1454,6 @@ impl<'a> Route<'a> {
                 issues.push(issue(key, message));
             }
         }
-        let name_vias = &parts[1..parts.len() - 1];
-        let vias: Vec<&str> = match tag(tags, "via") {
-            Some(via) => via.split(';').map(str::trim).collect(),
-            None => Vec::new(),
-        };
-        let matched = name_vias.len() == vias.len()
-            && name_vias.iter().zip(&vias).all(|(a, b)| names_match(a, b));
-        if !matched {
-            let message = match (name_vias.is_empty(), vias.is_empty()) {
-                (false, true) => "the name has more than one arrow but via is not set",
-                (true, false) => "via is set but the name has only one arrow",
-                _ => "the parts of the name between its arrows are not the values of via",
-            };
-            issues.push(issue("via", message.to_string()));
-        }
         Ok(issues)
     }
 
@@ -2108,6 +2102,23 @@ mod tests {
         let report = good().without_tag("from").check();
         let issue = fails(&report, "recommended_tags", Status::Warning, &[]);
         assert_eq!(issue.data["key"], "from");
+        assert!(!issue.questioned);
+
+        // missing name is info + questioned (post-standard consensus against synthetic names)
+        let report = good().without_tag("name").check();
+        let issue = fails(&report, "recommended_tags", Status::Info, &[]);
+        assert_eq!(issue.data["key"], "name");
+        assert!(issue.questioned);
+        let json = report.to_json();
+        assert_eq!(
+            json["issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|i| i["check"] == "recommended_tags")
+                .unwrap()["questioned"],
+            json!(true)
+        );
 
         // ref, operator and network are only asked for without a route_master
         let route = good().without_tag("ref").without_tag("network");
@@ -2776,12 +2787,12 @@ mod tests {
         assert_eq!(reason(good().tag("name", "Bus 2: A => B")), "ref");
         assert_eq!(reason(good().tag("name", "Bus 1: C => B")), "from");
         assert_eq!(reason(good().tag("name", "Bus 1: A => C")), "to");
-        assert_eq!(reason(good().tag("name", "Bus 1: A => C => B")), "via");
-        assert_eq!(reason(good().tag("via", "C")), "via");
-        let via = good().tag("name", "Bus 1: A => C => D => B");
-        assert_eq!(reason(via.tag("via", "C;E")), "via");
 
+        // via is not checked against name
         for (name, via) in [
+            ("Bus 1: A => B", Some("C")),
+            ("Bus 1: A => C => B", None),
+            ("Bus 1: A => C => D => B", Some("C;E")),
             ("Bus 1: A → C → D → B", Some("C;D")),
             ("Bus 1: Town A (north) -> B", None),
         ] {

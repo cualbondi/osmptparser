@@ -1,3 +1,11 @@
+## v6.1.1 (2026-12-24)
+
+Parse nameless PTv2 routes, mark missing `name` as questioned info, and drop the `via`-in-`name` subcheck.
+
+ - Changed: `ptv2_filters` no longer requires `name`, so PTv2 route relations without a `name` tag are parsed and checked.
+ - Changed: missing `name` in `recommended_tags` is now reported as `Severity::Info` with `"questioned": true` (documented in `ptv2-questioned.md`).
+ - Changed: removed the `via`-in-`name` subcheck from `name_format` while keeping `ref`/`from`/`to` consistency checks for arrow-formatted names.
+
 ## v6.1.0 (2026-12-24)
 
 Anchor closed loops at the first stop and expose converter `way_order`.

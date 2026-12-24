@@ -1054,3 +1054,42 @@ fn non_stop_route_members_do_not_link_stop_areas() {
     assert!(set.routes[0].stop_area_ids.is_empty());
     assert!(set.stop_areas.is_empty());
 }
+
+#[test]
+fn nameless_routes_are_parsed_and_missing_name_is_questioned_info() {
+    let osm = r#"<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6">
+  <node id="1" lat="0.0" lon="0.0" version="1"/>
+  <node id="2" lat="0.0" lon="0.001" version="1"/>
+  <way id="10" version="1">
+    <nd ref="1"/><nd ref="2"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <relation id="100" version="1">
+    <member type="way" ref="10" role=""/>
+    <tag k="type" v="route"/>
+    <tag k="route" v="bus"/>
+    <tag k="ref" v="1"/>
+    <tag k="from" v="A"/>
+    <tag k="to" v="B"/>
+    <tag k="operator" v="Op"/>
+    <tag k="network" v="Net"/>
+  </relation>
+</osm>"#;
+    let set = Parser::new_ptv2_from_str(osm, 1, &Options::default())
+        .unwrap()
+        .get_public_transport_set();
+    assert_eq!(set.routes.len(), 1);
+    let report = set.routes[0].checker.as_ref().unwrap();
+    let rec = report.check("recommended_tags").unwrap();
+    assert_eq!(rec.status.as_str(), "info");
+    let rec_issues: Vec<_> = report.issues_of("recommended_tags").collect();
+    assert_eq!(rec_issues.len(), 1);
+    assert_eq!(rec_issues[0].data["key"], "name");
+    assert_eq!(rec_issues[0].severity.as_str(), "info");
+    assert!(rec_issues[0].questioned);
+    assert_eq!(
+        report.check("name_format").unwrap().status.as_str(),
+        "skipped"
+    );
+}
