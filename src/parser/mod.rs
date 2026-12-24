@@ -725,10 +725,10 @@ impl Parser {
             let converted = options
                 .convert
                 .as_ref()
-                .map(|convert| r.convert(&convert.workarounds));
-            let (line, converter) = match converted {
-                Some((line, report)) => (line, Some(report)),
-                None => (Vec::new(), None),
+                .map(|convert| r.convert_with_order(&convert.workarounds));
+            let (line, way_order, converter) = match converted {
+                Some((line, way_order, report)) => (line, way_order, Some(report)),
+                None => (Vec::new(), Vec::new(), None),
             };
             PublicTransport {
                 id: r.id,
@@ -741,6 +741,7 @@ impl Parser {
                     .collect(),
                 checker,
                 converter,
+                way_order,
                 route_master_ids: r.route_masters.iter().map(|m| m.id).collect(),
                 stop_area_ids: r.stop_area_ids,
             }

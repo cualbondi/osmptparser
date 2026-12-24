@@ -160,6 +160,8 @@ pub struct PublicTransport {
     pub checker: Option<Report>,
     /// workarounds applied to build the geometry; `None` when the converter is switched off
     pub converter: Option<Report>,
+    /// itinerary way ids in the order the converter walked them to build `geometry`
+    pub way_order: Vec<u64>,
     /// ids of `type=route_master` relations this route belongs to
     pub route_master_ids: Vec<u64>,
     /// ids of `public_transport=stop_area` relations linked to this route's stops/platforms
@@ -1747,13 +1749,25 @@ impl Relation {
     /// best effort get a linestring from the itinerary ways of this relation, using only
     /// the `workarounds` that are on, and the report of the ones that were needed
     pub fn convert(&self, workarounds: &Workarounds) -> (Vec<Vec<Node>>, Report) {
+        let (ways, _, report) = self.convert_with_order(workarounds);
+        (ways, report)
+    }
+
+    /// like [`Relation::convert`], also returning the itinerary way ids in the order
+    /// they were walked to build the linestring
+    pub(super) fn convert_with_order(
+        &self,
+        workarounds: &Workarounds,
+    ) -> (Vec<Vec<Node>>, Vec<u64>, Report) {
         let itinerary = self.itinerary_ways();
         let ways: Vec<Vec<Node>> = itinerary.iter().map(|w| w.nodes.clone()).collect();
         let oneway = self.oneway_steps();
         let mut line = convert_ways(&ways, workarounds, &oneway);
         orient_by_oneway(&mut line.ways, &oneway);
+        anchor_closed_loop(&mut line.ways, &itinerary, &self.stops);
+        let way_order = reconstruct_way_order(&itinerary, &line.ways);
         let report = converter::report(&itinerary, &line, workarounds);
-        (line.ways, report)
+        (line.ways, way_order, report)
     }
 
     /// whether `oneway` is looked at on the ways of this route: not on rail routes
@@ -1836,6 +1850,248 @@ fn orient_by_oneway(f_ways: &mut Vec<Vec<Node>>, legal: &HashSet<(u64, u64)>) {
         f_ways.reverse();
         f_ways.iter_mut().for_each(|line| line.reverse());
     }
+}
+
+/// When the flattened route is a single closed loop, rotate it so it starts at the
+/// way boundary closest to the first stop (or, if there are no stops, the original
+/// first itinerary way's start node). This prevents loop routes from starting at an
+/// arbitrary roundabout or splice point mid-route.
+fn anchor_closed_loop(f_ways: &mut [Vec<Node>], itinerary: &[&Way], stops: &[Node]) {
+    if f_ways.len() != 1 {
+        return;
+    }
+    let ring = &mut f_ways[0];
+    if ring.len() < 3 {
+        return;
+    }
+    fn matches_closed_way_cycle(slice: &[Node], way_nodes: &[Node]) -> bool {
+        let len = way_nodes.len();
+        if slice.len() != len || len < 3 || slice[0].id != slice[len - 1].id {
+            return false;
+        }
+        let n = len - 1;
+        (0..n).any(|off| {
+            (0..n).all(|j| slice[j].id == way_nodes[(off + j) % n].id)
+                || (0..n).all(|j| slice[j].id == way_nodes[(off + n - j) % n].id)
+        })
+    }
+
+    let exact_closed = ring.first().map(|n| n.id) == ring.last().map(|n| n.id);
+    // Also treat the route as a closed loop when a closed itinerary way (e.g. an unsplit
+    // roundabout) was spliced at the head or tail of `ring` and contains the opposite end,
+    // trimming the redundant wrap past that node so `ring` becomes exact-closed without
+    // inventing any closing segment.
+    if !exact_closed {
+        let first_id = ring[0].id;
+        let last_id = ring[ring.len() - 1].id;
+        let mut trimmed: Option<(usize, usize)> = None;
+        for w in itinerary {
+            let wlen = w.nodes.len();
+            if wlen < 3
+                || ring.len() <= wlen
+                || w.nodes.first().map(|n| n.id) != w.nodes.last().map(|n| n.id)
+            {
+                continue;
+            }
+            let tail_start = ring.len() - wlen;
+            if matches_closed_way_cycle(&ring[tail_start..], &w.nodes) {
+                if let Some(off) = ring[tail_start..].iter().position(|n| n.id == first_id) {
+                    trimmed = Some((0, tail_start + off));
+                    break;
+                }
+            }
+            if matches_closed_way_cycle(&ring[..wlen], &w.nodes) {
+                if let Some(off) = ring[..wlen].iter().rposition(|n| n.id == last_id) {
+                    trimmed = Some((off, ring.len() - 1));
+                    break;
+                }
+            }
+        }
+        let Some((lo, hi)) = trimmed else {
+            return;
+        };
+        *ring = ring[lo..=hi].to_vec();
+    }
+    let m = ring.len() - 1;
+    let anchor = stops
+        .first()
+        .or_else(|| itinerary.first().and_then(|w| w.nodes.first()));
+    let Some(anchor) = anchor else {
+        return;
+    };
+    let mut boundary_ids = HashSet::new();
+    for w in itinerary {
+        if let Some(first) = w.nodes.first() {
+            boundary_ids.insert(first.id);
+        }
+        if let Some(last) = w.nodes.last() {
+            boundary_ids.insert(last.id);
+        }
+    }
+    // Find the node ID on the loop closest to the anchor (exact node ID match wins immediately)
+    let best_i = (0..m)
+        .find(|&i| ring[i].id == anchor.id)
+        .or_else(|| {
+            (0..m).min_by(|&a, &b| {
+                dist_haversine(&ring[a], anchor)
+                    .partial_cmp(&dist_haversine(&ring[b], anchor))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+        })
+        .unwrap_or(0);
+    let best_node_id = ring[best_i].id;
+
+    // Collect every visit to best_node_id on the ring (a figure-8 visits the terminus twice),
+    // walk each backward to its way-boundary start, and pick the candidate that matches the
+    // longest prefix of the original itinerary ways.
+    let mut candidates: Vec<usize> = Vec::new();
+    for i in 0..m {
+        if ring[i].id != best_node_id {
+            continue;
+        }
+        let mut s = i;
+        if !boundary_ids.is_empty() {
+            for step in 0..m {
+                let idx = (i + m - step) % m;
+                if boundary_ids.contains(&ring[idx].id) {
+                    s = idx;
+                    break;
+                }
+            }
+        }
+        if !candidates.contains(&s) {
+            candidates.push(s);
+        }
+    }
+    let start = if candidates.len() <= 1 {
+        candidates.first().copied().unwrap_or(0)
+    } else {
+        candidates
+            .into_iter()
+            .enumerate()
+            .max_by_key(|&(ord, cand)| {
+                let mut pos = 0usize;
+                let mut matched = 0usize;
+                for w in itinerary {
+                    let wlen = w.nodes.len();
+                    if wlen < 2 || pos + wlen > m + 1 {
+                        break;
+                    }
+                    let is_closed = wlen >= 3 && w.nodes[0].id == w.nodes[wlen - 1].id;
+                    let fwd = w
+                        .nodes
+                        .iter()
+                        .enumerate()
+                        .all(|(j, n)| ring[(cand + pos + j) % m].id == n.id);
+                    let bwd = !fwd
+                        && w.nodes
+                            .iter()
+                            .rev()
+                            .enumerate()
+                            .all(|(j, n)| ring[(cand + pos + j) % m].id == n.id);
+                    let rot_closed = !fwd
+                        && !bwd
+                        && is_closed
+                        && (0..wlen - 1).any(|off| {
+                            let n = wlen - 1;
+                            (0..wlen)
+                                .all(|j| ring[(cand + pos + j) % m].id == w.nodes[(off + j) % n].id)
+                                || (0..wlen).all(|j| {
+                                    ring[(cand + pos + j) % m].id
+                                        == w.nodes[(off + n - (j % n)) % n].id
+                                })
+                        });
+                    if fwd || bwd || rot_closed {
+                        matched += 1;
+                        pos += wlen - 1;
+                    } else {
+                        break;
+                    }
+                }
+                (matched, std::cmp::Reverse(ord))
+            })
+            .map(|(_, cand)| cand)
+            .unwrap_or(0)
+    };
+    if start == 0 {
+        return;
+    }
+    let mut rotated = Vec::with_capacity(m + 1);
+    rotated.extend_from_slice(&ring[start..m]);
+    rotated.extend_from_slice(&ring[..=start]);
+    *ring = rotated;
+}
+
+/// Reconstruct the ordered itinerary way IDs walked by `line_ways`.
+/// Matches whole ways forward or backward along each piece, skipping synthetic gap
+/// bridge edges and handling partial closed-way traversals (e.g. roundabouts).
+fn reconstruct_way_order(itinerary: &[&Way], line_ways: &[Vec<Node>]) -> Vec<u64> {
+    if itinerary.is_empty() || line_ways.is_empty() {
+        return Vec::new();
+    }
+    let mut used = vec![false; itinerary.len()];
+    let mut order = Vec::new();
+
+    for piece in line_ways {
+        if piece.len() < 2 {
+            continue;
+        }
+        let mut pos = 0;
+        while pos + 1 < piece.len() {
+            // Prefer an unused full way match; break ties by longest node sequence
+            let mut best: Option<(usize, usize, bool)> = None; // (idx, step, already_used)
+            for (idx, w) in itinerary.iter().enumerate() {
+                let wlen = w.nodes.len();
+                if wlen < 2 || pos + wlen > piece.len() {
+                    continue;
+                }
+                let fwd = w
+                    .nodes
+                    .iter()
+                    .enumerate()
+                    .all(|(j, n)| piece[pos + j].id == n.id);
+                let bwd = !fwd
+                    && w.nodes
+                        .iter()
+                        .rev()
+                        .enumerate()
+                        .all(|(j, n)| piece[pos + j].id == n.id);
+                if fwd || bwd {
+                    let cand = (idx, wlen - 1, used[idx]);
+                    let replace = match best {
+                        None => true,
+                        Some((_, b_step, b_used)) => {
+                            (!cand.2 && b_used) || (cand.2 == b_used && cand.1 > b_step)
+                        }
+                    };
+                    if replace {
+                        best = Some(cand);
+                    }
+                }
+            }
+            if let Some((idx, step, _)) = best {
+                used[idx] = true;
+                order.push(itinerary[idx].id);
+                pos += step;
+                continue;
+            }
+            // Fallback for partial way traversal (e.g. part of a roundabout) or synthetic gap edge
+            let (a, b) = (piece[pos].id, piece[pos + 1].id);
+            let partial = itinerary.iter().enumerate().find(|(_, w)| {
+                w.nodes
+                    .windows(2)
+                    .any(|e| (e[0].id == a && e[1].id == b) || (e[0].id == b && e[1].id == a))
+            });
+            if let Some((idx, w)) = partial {
+                used[idx] = true;
+                if order.last().copied() != Some(w.id) {
+                    order.push(w.id);
+                }
+            }
+            pos += 1;
+        }
+    }
+    order
 }
 
 impl Way {
@@ -2015,6 +2271,7 @@ impl PublicTransport {
         }
         if let Some(converter) = &self.converter {
             properties.insert("converter".to_string(), converter.to_json());
+            properties.insert("way_order".to_string(), json!(self.way_order));
         }
         properties.insert("route_master_ids".to_string(), json!(self.route_master_ids));
         properties.insert("stop_area_ids".to_string(), json!(self.stop_area_ids));
@@ -3248,5 +3505,74 @@ mod tests {
         assert!(point_in_ring(&n(9, 0.5, 0.5), &sq));
         assert!(!point_in_ring(&n(9, 1.5, 0.5), &sq));
         assert!(!point_in_ring(&n(9, 0.5, -0.5), &sq));
+    }
+
+    #[test]
+    fn convert_exposes_way_order_for_unsorted_route() {
+        let mut r = relation_with_ways(vec![
+            way(30, vec![n(3, 0.0, 2.0), n(4, 0.0, 3.0)]),
+            way(10, vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)]),
+            way(20, vec![n(2, 0.0, 1.0), n(3, 0.0, 2.0)]),
+        ]);
+        r.stops = vec![n(1, 0.0, 0.0)];
+        let (lines, way_order, _) = r.convert_with_order(&Workarounds::default());
+        assert_eq!(lines.len(), 1);
+        assert!(way_order == vec![10, 20, 30] || way_order == vec![30, 20, 10]);
+    }
+
+    #[test]
+    fn convert_anchors_closed_loop_at_first_stop_and_returns_way_order() {
+        // Closed loop 1 -> 2 -> 3 -> 4 -> 1 listed starting at way 20 (2 -> 3),
+        // while the first stop is at node 4 (start of way 40).
+        let mut r = relation_with_ways(vec![
+            way(20, vec![n(2, 0.0, 1.0), n(3, 1.0, 1.0)]),
+            way(30, vec![n(3, 1.0, 1.0), n(4, 1.0, 0.0)]),
+            way(40, vec![n(4, 1.0, 0.0), n(1, 0.0, 0.0)]),
+            way(10, vec![n(1, 0.0, 0.0), n(2, 0.0, 1.0)]),
+        ]);
+        r.stops = vec![n(4, 1.0, 0.0)];
+        let (lines, way_order, _) = r.convert_with_order(&Workarounds::default());
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].first().unwrap().id, 4);
+        assert_eq!(lines[0].last().unwrap().id, 4);
+        assert_eq!(way_order, vec![40, 10, 20, 30]);
+    }
+
+    #[test]
+    fn convert_anchors_figure_eight_loop_with_unsplit_roundabout() {
+        // Models relation 3421863: figure-8 visiting terminus node 1 twice
+        // (Loop 1: 1->2->rb(3..6)->7->1, Loop 2: 1->8->9->1), with an unsplit
+        // closed roundabout between node 3 and node 5 that splits first_pass.
+        let mut r = relation_with_ways(vec![
+            way(101, vec![n(1, 0.0, 0.0), n(2, 0.0, 0.01)]),
+            way(102, vec![n(2, 0.0, 0.01), n(3, 0.0, 0.02)]),
+            // Unsplit closed roundabout entered at 3, exited at 5 (its own start is 4)
+            {
+                let mut rb = way(
+                    103,
+                    vec![
+                        n(4, 0.001, 0.021),
+                        n(5, 0.002, 0.02),
+                        n(6, 0.001, 0.019),
+                        n(3, 0.0, 0.02),
+                        n(4, 0.001, 0.021),
+                    ],
+                );
+                std::sync::Arc::make_mut(&mut rb.tags)
+                    .insert("junction".into(), "roundabout".into());
+                rb
+            },
+            way(104, vec![n(5, 0.002, 0.02), n(7, 0.01, 0.01)]),
+            way(105, vec![n(7, 0.01, 0.01), n(1, 0.0, 0.0)]),
+            // Loop 2 starting at terminus node 1
+            way(201, vec![n(1, 0.0, 0.0), n(8, -0.01, -0.01)]),
+            way(202, vec![n(8, -0.01, -0.01), n(9, 0.0, -0.02)]),
+            way(203, vec![n(9, 0.0, -0.02), n(1, 0.0, 0.0)]),
+        ]);
+        r.stops = vec![n(1, 0.0, 0.0)];
+        let (lines, way_order, _) = r.convert_with_order(&Workarounds::default());
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].first().unwrap().id, 1);
+        assert_eq!(way_order, vec![101, 102, 103, 104, 105, 201, 202, 203]);
     }
 }

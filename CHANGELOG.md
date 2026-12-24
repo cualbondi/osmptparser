@@ -1,3 +1,10 @@
+## v6.1.0 (2026-12-24)
+
+Anchor closed loops at the first stop and expose converter `way_order`.
+
+ - Added: `PublicTransport::way_order` (and `way_order` in JSON/WASM output) exposing the itinerary way IDs in the order the converter walked them to build `geometry`.
+ - Fixed: closed-loop route geometries (including loops spliced at unsplit roundabouts) are now rotated to start at the first stop instead of an arbitrary loop splice point, preserving loop order and avoiding misaligned stop-order warnings.
+
 ## v6.0.3 (2026-12-23)
 
 Mark `name_format` as questioned info and fix roundtrip role comparison.
