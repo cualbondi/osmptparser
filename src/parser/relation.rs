@@ -1864,32 +1864,60 @@ fn anchor_closed_loop(f_ways: &mut [Vec<Node>], itinerary: &[&Way], stops: &[Nod
     if ring.len() < 3 {
         return;
     }
+    fn matches_closed_way_cycle(slice: &[Node], way_nodes: &[Node]) -> bool {
+        let len = way_nodes.len();
+        if slice.len() != len || len < 3 || slice[0].id != slice[len - 1].id {
+            return false;
+        }
+        let n = len - 1;
+        (0..n).any(|off| {
+            (0..n).all(|j| slice[j].id == way_nodes[(off + j) % n].id)
+                || (0..n).all(|j| slice[j].id == way_nodes[(off + n - j) % n].id)
+        })
+    }
+
     let exact_closed = ring.first().map(|n| n.id) == ring.last().map(|n| n.id);
-    // Also treat the route as a closed loop when its two ends both lie on the same
-    // closed itinerary way (e.g. an unsplit roundabout spliced at the end of the line).
-    let closed_via_roundabout = !exact_closed && {
+    // Also treat the route as a closed loop when a closed itinerary way (e.g. an unsplit
+    // roundabout) was spliced at the head or tail of `ring` and contains the opposite end,
+    // trimming the redundant wrap past that node so `ring` becomes exact-closed without
+    // inventing any closing segment.
+    if !exact_closed {
         let first_id = ring[0].id;
         let last_id = ring[ring.len() - 1].id;
-        itinerary.iter().any(|w| {
-            w.nodes.len() >= 3
-                && w.nodes.first().map(|n| n.id) == w.nodes.last().map(|n| n.id)
-                && w.nodes.iter().any(|n| n.id == first_id)
-                && w.nodes.iter().any(|n| n.id == last_id)
-        })
-    };
-    if !exact_closed && !closed_via_roundabout {
-        return;
+        let mut trimmed: Option<(usize, usize)> = None;
+        for w in itinerary {
+            let wlen = w.nodes.len();
+            if wlen < 3
+                || ring.len() <= wlen
+                || w.nodes.first().map(|n| n.id) != w.nodes.last().map(|n| n.id)
+            {
+                continue;
+            }
+            let tail_start = ring.len() - wlen;
+            if matches_closed_way_cycle(&ring[tail_start..], &w.nodes) {
+                if let Some(off) = ring[tail_start..].iter().position(|n| n.id == first_id) {
+                    trimmed = Some((0, tail_start + off));
+                    break;
+                }
+            }
+            if matches_closed_way_cycle(&ring[..wlen], &w.nodes) {
+                if let Some(off) = ring[..wlen].iter().rposition(|n| n.id == last_id) {
+                    trimmed = Some((off, ring.len() - 1));
+                    break;
+                }
+            }
+        }
+        let Some((lo, hi)) = trimmed else {
+            return;
+        };
+        *ring = ring[lo..=hi].to_vec();
     }
+    let m = ring.len() - 1;
     let anchor = stops
         .first()
         .or_else(|| itinerary.first().and_then(|w| w.nodes.first()));
     let Some(anchor) = anchor else {
         return;
-    };
-    let m = if exact_closed {
-        ring.len() - 1
-    } else {
-        ring.len()
     };
     let mut boundary_ids = HashSet::new();
     for w in itinerary {
@@ -1973,7 +2001,7 @@ fn anchor_closed_loop(f_ways: &mut [Vec<Node>], itinerary: &[&Way], stops: &[Nod
     if start == 0 {
         return;
     }
-    let mut rotated = Vec::with_capacity(ring.len() + 1);
+    let mut rotated = Vec::with_capacity(m + 1);
     rotated.extend_from_slice(&ring[start..m]);
     rotated.extend_from_slice(&ring[..=start]);
     *ring = rotated;
