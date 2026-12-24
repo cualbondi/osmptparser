@@ -1968,7 +1968,8 @@ fn anchor_closed_loop(f_ways: &mut [Vec<Node>], itinerary: &[&Way], stops: &[Nod
     } else {
         candidates
             .into_iter()
-            .max_by_key(|&cand| {
+            .enumerate()
+            .max_by_key(|&(ord, cand)| {
                 let mut pos = 0usize;
                 let mut matched = 0usize;
                 for w in itinerary {
@@ -1976,6 +1977,7 @@ fn anchor_closed_loop(f_ways: &mut [Vec<Node>], itinerary: &[&Way], stops: &[Nod
                     if wlen < 2 || pos + wlen > m + 1 {
                         break;
                     }
+                    let is_closed = wlen >= 3 && w.nodes[0].id == w.nodes[wlen - 1].id;
                     let fwd = w
                         .nodes
                         .iter()
@@ -1987,15 +1989,28 @@ fn anchor_closed_loop(f_ways: &mut [Vec<Node>], itinerary: &[&Way], stops: &[Nod
                             .rev()
                             .enumerate()
                             .all(|(j, n)| ring[(cand + pos + j) % m].id == n.id);
-                    if fwd || bwd {
+                    let rot_closed = !fwd
+                        && !bwd
+                        && is_closed
+                        && (0..wlen - 1).any(|off| {
+                            let n = wlen - 1;
+                            (0..wlen)
+                                .all(|j| ring[(cand + pos + j) % m].id == w.nodes[(off + j) % n].id)
+                                || (0..wlen).all(|j| {
+                                    ring[(cand + pos + j) % m].id
+                                        == w.nodes[(off + n - (j % n)) % n].id
+                                })
+                        });
+                    if fwd || bwd || rot_closed {
                         matched += 1;
                         pos += wlen - 1;
                     } else {
                         break;
                     }
                 }
-                matched
+                (matched, std::cmp::Reverse(ord))
             })
+            .map(|(_, cand)| cand)
             .unwrap_or(0)
     };
     if start == 0 {
