@@ -243,26 +243,26 @@ pub fn stop_area(area: &StopArea, members: &[StopAreaMember], strict_2011: bool)
             "type=public_transport is not set",
             json!({ "key": "type" }),
         ),
-        "recommended_tags" if strict_2011 => missing_tags(
-            checks,
-            check,
-            Severity::Warning,
-            &area.tags,
-            &["name", "ref"],
-        ),
         // something has to identify the stop area to people: its name, or at least its ref
         "recommended_tags" => match (tag(&area.tags, "name"), tag(&area.tags, "ref")) {
-            (None, None) => one(
+            (None, None) if !strict_2011 => one(
                 check,
                 Severity::Warning,
                 "neither name nor ref is set",
                 json!({ "key": "name" }),
             ),
-            _ => {
+            (name, number) => {
+                let severity = if strict_2011 {
+                    Severity::Warning
+                } else {
+                    Severity::Info
+                };
                 let mut issues =
-                    missing_tags(checks, check, Severity::Info, &area.tags, &["name", "ref"]);
-                for issue in &mut issues {
-                    issue.drift = Some(Drift::Relaxed);
+                    missing_tags(checks, check, severity, &area.tags, &["name", "ref"]);
+                if name.or(number).is_some() {
+                    for issue in &mut issues {
+                        issue.drift = Some(Drift::Relaxed);
+                    }
                 }
                 issues
             }

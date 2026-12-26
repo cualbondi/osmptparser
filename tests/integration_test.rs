@@ -1009,10 +1009,13 @@ fn a_stop_area_needs_a_name_or_a_ref() {
     // the proposal recommends both
     let strict = Options::from_json(r#"{"check": {"strict_2011": true}}"#).unwrap();
     assert_eq!(found("", &strict).len(), 2);
-    assert_eq!(found(name, &strict), one("warning", "ref is not set", None));
+    assert_eq!(
+        found(name, &strict),
+        one("warning", "ref is not set", relaxed)
+    );
     assert_eq!(
         found(number, &strict),
-        one("warning", "name is not set", None)
+        one("warning", "name is not set", relaxed)
     );
     assert!(found(&both, &strict).is_empty());
 }
