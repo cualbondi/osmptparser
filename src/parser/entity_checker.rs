@@ -242,13 +242,16 @@ pub fn stop_area(area: &StopArea, members: &[StopAreaMember]) -> Report {
             "type=public_transport is not set",
             json!({ "key": "type" }),
         ),
-        "recommended_tags" => missing_tags(
-            checks,
-            check,
-            Severity::Warning,
-            &area.tags,
-            &["name", "ref"],
-        ),
+        // something has to identify the stop area to people: its name, or at least its ref
+        "recommended_tags" => match (tag(&area.tags, "name"), tag(&area.tags, "ref")) {
+            (None, None) => one(
+                check,
+                Severity::Warning,
+                "neither name nor ref is set",
+                json!({ "key": "name" }),
+            ),
+            _ => missing_tags(checks, check, Severity::Info, &area.tags, &["name", "ref"]),
+        },
         "member_roles" => members.iter().filter_map(stop_area_role).collect(),
         "has_stop_position" if !members.iter().any(StopAreaMember::is_stop) => one(
             check,

@@ -352,7 +352,7 @@ Stop area:
 | Group | Check | Category | Severity | Rule | `data` |
 |---|---|---|---|---|---|
 | tags | `required_tags` | ptv2 | error | `type=public_transport` is set | `key` |
-| tags | `recommended_tags` | ptv2 | warning | `name`, `ref` are set | `key` |
+| tags | `recommended_tags` | ptv2 | warning | `name` or `ref` is set. When only one of them is, the other is reported as info | `key` |
 | members | `member_roles` | ptv2 | warning | every role is empty, `stop` or `platform`; a stop position has `stop` and is a node, a platform has `platform`, a station has none | `expected` |
 | members | `has_stop_position` | ptv2 | warning | at least one stop position | |
 | members | `has_platform` | ptv2 | warning | at least one platform | |

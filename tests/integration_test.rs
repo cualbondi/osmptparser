@@ -703,7 +703,6 @@ fn what_is_linked_is_checked_by_the_proposal_and_the_groups_only_inform() {
         vec![
             ("required_tags", "ptv2", "error"),
             ("recommended_tags", "ptv2", "warning"),
-            ("recommended_tags", "ptv2", "warning"),
             ("member_roles", "ptv2", "warning"),
             ("has_stop_position", "ptv2", "warning"),
             ("trivial_stop_area", "ptv2", "warning"),
@@ -945,6 +944,45 @@ fn failed_sqlite_write_preserves_previous_file() {
     assert!(set.write_sqlite(&path).is_err());
     assert_eq!(std::fs::read(&path).unwrap(), b"previous export");
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn a_stop_area_needs_a_name_or_a_ref() {
+    let found = |tags: &str| {
+        let osm = format!(
+            r#"<osm version="0.6">
+  <node id="1" lat="0.0" lon="0.0" version="1"/>
+  <node id="2" lat="0.0" lon="0.001" version="1">
+    <tag k="public_transport" v="stop_position"/>
+  </node>
+  <way id="10" version="1"><nd ref="1"/><nd ref="2"/><tag k="highway" v="residential"/></way>
+  <relation id="100" version="1">
+    <member type="node" ref="2" role="stop"/>
+    <member type="way" ref="10" role=""/>
+    <tag k="type" v="route"/><tag k="route" v="bus"/><tag k="name" v="Bus 1"/>
+  </relation>
+  <relation id="300" version="1">
+    <member type="node" ref="2" role="stop"/>
+    <tag k="type" v="public_transport"/><tag k="public_transport" v="stop_area"/>{tags}
+  </relation>
+</osm>"#
+        );
+        let set = Parser::new_ptv2_from_str(&osm, 1, &Options::default())
+            .unwrap()
+            .get_public_transport_set();
+        let report = set.stop_areas[0].checker.as_ref().unwrap();
+        report
+            .issues_of("recommended_tags")
+            .map(|i| (i.severity.as_str(), i.message.clone()))
+            .collect::<Vec<_>>()
+    };
+    let name = r#"<tag k="name" v="Main Street"/>"#;
+    let number = r#"<tag k="ref" v="123"/>"#;
+    let one = |severity, message: &str| vec![(severity, message.to_string())];
+    assert_eq!(found(""), one("warning", "neither name nor ref is set"));
+    assert_eq!(found(name), one("info", "ref is not set"));
+    assert_eq!(found(number), one("info", "name is not set"));
+    assert!(found(&format!("{name}{number}")).is_empty());
 }
 
 #[test]
