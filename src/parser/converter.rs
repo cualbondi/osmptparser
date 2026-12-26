@@ -55,7 +55,7 @@ fn issue(
         check,
         group: None,
         category: None,
-        questioned: false,
+        drift: None,
         severity,
         message,
         elements: ways

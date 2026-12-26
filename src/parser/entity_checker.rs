@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 use super::relation::{
     Member, RouteMaster, Station, StationGeometry, StopArea, StopAreaGroup, Tags,
 };
-use super::report::{Check, Element, Issue, OsmType, Report, Severity};
+use super::report::{Check, Drift, Element, Issue, OsmType, Report, Severity};
 
 /// ids of the checks, their group and their category, in the order they are reported
 type Checks = [(&'static str, &'static str, &'static str)];
@@ -72,7 +72,7 @@ fn issue(
         check,
         group: listed.map(|c| c.1),
         category: listed.map(|c| c.2),
-        questioned: false,
+        drift: None,
         severity,
         message,
         elements: members
@@ -345,23 +345,26 @@ fn routes_consistent(members: &[StopAreaMember]) -> Option<Issue> {
     ))
 }
 
-/// Is a `public_transport=station` mapped as the PTv2 proposal asks
-pub fn station(station: &Station) -> Report {
+/// Is a `public_transport=station` mapped as the PTv2 proposal asks. `area_or_building` only
+/// runs with `strict_2011`: a closed station way is an area without `area=yes`
+pub fn station(station: &Station, strict_2011: bool) -> Report {
     let checks = &STATION_CHECKS;
     let tags = &station.tags;
     let set = |key: &str| tag(tags, key).is_some_and(|value| value != "no");
-    report(checks, |check| match check {
+    let run = |check| match check {
         "area_or_building"
             if station.osm_type == OsmType::Way && !set("area") && !set("building") =>
         {
-            vec![issue(
+            let mut issue = issue(
                 checks,
                 check,
                 Severity::Error,
                 "the station is a way without area=yes or building=*".to_string(),
                 &[],
                 json!({}),
-            )]
+            );
+            issue.drift = Some(Drift::Contradicted);
+            vec![issue]
         }
         "recommended_tags" => missing_tags(checks, check, Severity::Warning, tags, &["name"]),
         "optional_tags" => missing_tags(
@@ -380,7 +383,20 @@ pub fn station(station: &Station) -> Report {
             json!({}),
         )],
         _ => Vec::new(),
-    })
+    };
+    let mut report = Report::default();
+    for (id, group, category) in checks {
+        let mut check = Check::new(id, Some(group), Some(category), None);
+        if *id == "area_or_building" {
+            check.drift = Some(Drift::Contradicted);
+            if !strict_2011 {
+                report.skip(check, "contradicted");
+                continue;
+            }
+        }
+        report.add(check, run(id));
+    }
+    report
 }
 
 /// What is known of a `public_transport=stop_area_group` relation. It is not in the PTv2

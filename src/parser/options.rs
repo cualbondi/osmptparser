@@ -39,6 +39,8 @@ pub struct Options {
 pub struct CheckOptions {
     /// ids of the checks that are switched off
     pub disabled: HashSet<String>,
+    /// `strict_2011`: judge by the 2011 PTv2 proposal alone, without what `ptv2-drift.md` relaxes
+    pub strict_2011: bool,
     /// `stops_near_route.max_distance_m`
     pub stops_near_route_max_distance_m: f64,
     /// `stop_platform_pairs_near.max_distance_m`
@@ -115,6 +117,7 @@ impl Default for CheckOptions {
     fn default() -> Self {
         CheckOptions {
             disabled: HashSet::new(),
+            strict_2011: false,
             stops_near_route_max_distance_m: 50.0,
             stop_platform_pairs_near_max_distance_m: 50.0,
             ways_end_near_platforms_max_distance_m: 30.0,
@@ -220,6 +223,15 @@ impl Section {
         }
     }
 
+    /// `key` as a boolean that is off when omitted
+    fn flag(&mut self, key: &str) -> Result<bool, String> {
+        match self.keys.remove(key) {
+            None => Ok(false),
+            Some(Value::Bool(on)) => Ok(on),
+            Some(_) => Err(format!("{} must be true or false", self.key_path(key))),
+        }
+    }
+
     fn number(&mut self, key: &str, default: f64) -> Result<f64, String> {
         match self.keys.remove(key) {
             None => Ok(default),
@@ -318,7 +330,10 @@ impl Options {
 }
 
 fn check_options(mut check: Section) -> Result<CheckOptions, String> {
-    let mut options = CheckOptions::default();
+    let mut options = CheckOptions {
+        strict_2011: check.flag("strict_2011")?,
+        ..CheckOptions::default()
+    };
     for (id, _, _) in CHECKS {
         let Some(mut section) = check.section(id)? else {
             options.disabled.insert(id.to_string());

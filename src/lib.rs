@@ -20,6 +20,6 @@ pub use parser::relation::RouteMaster;
 pub use parser::relation::Tags;
 pub use parser::relation::Way;
 pub use parser::relation::{Station, StationGeometry, StopArea, StopAreaGroup};
-pub use parser::report::{Check, Element, Issue, OsmType, Report, Severity, Status};
+pub use parser::report::{Check, Drift, Element, Issue, OsmType, Report, Severity, Status};
 pub use parser::Parser;
 pub use parser::ParserRelationIterator;

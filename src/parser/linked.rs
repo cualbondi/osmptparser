@@ -330,6 +330,7 @@ impl Parser {
 
         let mut station_ids: Vec<(OsmType, u64)> = station_ids.into_iter().collect();
         station_ids.sort_by_key(|(osm_type, id)| (osm_type.as_str(), *id));
+        let strict_2011 = self.options.check.as_ref().is_some_and(|c| c.strict_2011);
         let stations = station_ids.into_iter().map(|(osm_type, id)| {
             let mut station = match osm_type {
                 OsmType::Node => self.station_node(id),
@@ -337,7 +338,7 @@ impl Parser {
                 OsmType::Relation => self.station_relation(station_relations[&id]),
             };
             if check {
-                station.checker = Some(entity_checker::station(&station));
+                station.checker = Some(entity_checker::station(&station, strict_2011));
             }
             station
         });
