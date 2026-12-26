@@ -1,3 +1,9 @@
+## v6.1.2 (2026-12-26)
+
+A stop area needs a `name` or a `ref`, not both.
+
+ - Changed: `recommended_tags` of stop areas is one `warning` when neither `name` nor `ref` is set. When only one of them is, the other is reported as `info`.
+
 ## v6.1.1 (2026-12-24)
 
 Parse nameless PTv2 routes, mark missing `name` as questioned info, and drop the `via`-in-`name` subcheck.
