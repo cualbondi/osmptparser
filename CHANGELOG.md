@@ -6,7 +6,14 @@ Report where the checker drifts from the 2011 PTv2 proposal, and stop asking for
  - Changed **(breaking)**: station `area_or_building` is `contradicted` and no longer runs (`skipped`, reason `contradicted`): a closed station way is an area without `area=yes`. An unclosed way is still an error of `closed_outline`.
  - Changed: `name_format` is `contradicted`: a `name` that is not `<ref>: <from> => <to>` is no longer reported; a `name` written with arrows is still compared with `ref`, `from` and `to` at `info`.
  - Changed: missing stop positions in `has_stops` carry `"drift": "relaxed"` (severity unchanged, `info`).
- - Added: `"check": { "strict_2011": true }` (`CheckOptions::strict_2011`) restores the severities of the proposal: `area_or_building` runs as an error, and the `name` form, the missing `name` and the missing stop positions are warnings.
+ - Changed: the missing `name` or `ref` of a stop area that has the other one (`info` since v6.1.2) carries `"drift": "relaxed"`.
+ - Added: `"check": { "strict_2011": true }` (`CheckOptions::strict_2011`) restores the severities of the proposal: `area_or_building` runs as an error, and the `name` form, the missing `name` and the missing stop positions are warnings, and a stop area is asked for both `name` and `ref`.
+
+## v6.1.2 (2026-12-26)
+
+A stop area needs a `name` or a `ref`, not both.
+
+ - Changed: `recommended_tags` of stop areas is one `warning` when neither `name` nor `ref` is set. When only one of them is, the other is reported as `info`.
 
 ## v6.1.1 (2026-12-24)
 

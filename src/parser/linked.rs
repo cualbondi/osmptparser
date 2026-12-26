@@ -231,6 +231,7 @@ impl Parser {
     pub fn get_public_transport_set(&self) -> PublicTransportSet {
         let linked = &self.linked;
         let check = self.options.check.is_some();
+        let strict_2011 = self.options.check.as_ref().is_some_and(|c| c.strict_2011);
         let routes = self.get_public_transports();
 
         // the masters of the routes, and the ones of the modes loaded that have none
@@ -323,14 +324,13 @@ impl Parser {
                 checker: None,
             };
             if check {
-                area.checker = Some(entity_checker::stop_area(&area, &members));
+                area.checker = Some(entity_checker::stop_area(&area, &members, strict_2011));
             }
             stop_areas.push(area);
         }
 
         let mut station_ids: Vec<(OsmType, u64)> = station_ids.into_iter().collect();
         station_ids.sort_by_key(|(osm_type, id)| (osm_type.as_str(), *id));
-        let strict_2011 = self.options.check.as_ref().is_some_and(|c| c.strict_2011);
         let stations = station_ids.into_iter().map(|(osm_type, id)| {
             let mut station = match osm_type {
                 OsmType::Node => self.station_node(id),

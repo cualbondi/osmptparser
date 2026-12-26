@@ -222,8 +222,9 @@ impl StopAreaMember<'_> {
 }
 
 /// Is a `public_transport=stop_area` relation mapped as the PTv2 proposal asks.
-/// `members` are the members of `area`, in member order
-pub fn stop_area(area: &StopArea, members: &[StopAreaMember]) -> Report {
+/// `members` are the members of `area`, in member order. The proposal recommends both `name`
+/// and `ref`; only with `strict_2011` is each one asked for: one of them identifies the stop
+pub fn stop_area(area: &StopArea, members: &[StopAreaMember], strict_2011: bool) -> Report {
     let checks = &STOP_AREA_CHECKS;
     let one = |check, severity, message: &str, data| {
         vec![issue(
@@ -242,13 +243,30 @@ pub fn stop_area(area: &StopArea, members: &[StopAreaMember]) -> Report {
             "type=public_transport is not set",
             json!({ "key": "type" }),
         ),
-        "recommended_tags" => missing_tags(
+        "recommended_tags" if strict_2011 => missing_tags(
             checks,
             check,
             Severity::Warning,
             &area.tags,
             &["name", "ref"],
         ),
+        // something has to identify the stop area to people: its name, or at least its ref
+        "recommended_tags" => match (tag(&area.tags, "name"), tag(&area.tags, "ref")) {
+            (None, None) => one(
+                check,
+                Severity::Warning,
+                "neither name nor ref is set",
+                json!({ "key": "name" }),
+            ),
+            _ => {
+                let mut issues =
+                    missing_tags(checks, check, Severity::Info, &area.tags, &["name", "ref"]);
+                for issue in &mut issues {
+                    issue.drift = Some(Drift::Relaxed);
+                }
+                issues
+            }
+        },
         "member_roles" => members.iter().filter_map(stop_area_role).collect(),
         "has_stop_position" if !members.iter().any(StopAreaMember::is_stop) => one(
             check,

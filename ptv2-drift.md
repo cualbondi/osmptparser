@@ -31,6 +31,7 @@ These criteria are the ones of this project, not an OpenStreetMap standard. A ma
 | route `name_format` | `name` is `<vehicle type> <ref>: <from> => <to>` | `contradicted` |
 | route `recommended_tags` (`name`) | a route has a `name` | `relaxed` |
 | route `has_stops` (`stop_positions`) | a route lists its stop positions | `relaxed` |
+| stop area `recommended_tags` | a stop area has a `name` and a `ref` | `relaxed` |
 | station `area_or_building` | a station way has `area=yes` or `building=*` | `contradicted` |
 
 ---
@@ -95,6 +96,23 @@ The [route section of the proposal](https://wiki.openstreetmap.org/w/index.php?t
 2. **Documentation**: the current [Public transport](https://wiki.openstreetmap.org/wiki/Public_transport) page says "Stop position locations can be derived from the location of the bus stop or platform, and are not necessary", and that in places like Belgium only one object per stop is added to the route. [Tag:public_transport=stop_position](https://wiki.openstreetmap.org/wiki/Tag:public_transport%3Dstop_position) says that next to a `highway=bus_stop` it "adds no information whatsoever" and "can be omitted".
 
 A route with no platforms, or with fewer than 2 stops of any kind, is still a warning.
+
+---
+
+## Stop area `recommended_tags` — `name` and `ref` on a stop area
+
+A stop area with a `name` or a `ref` is identified: the one that is missing is `relaxed` to `info`. With neither it is a warning. With `strict_2011` each missing one is a warning.
+
+### What the PTv2 proposal specified
+
+The [stop area section of the proposal](https://wiki.openstreetmap.org/w/index.php?title=Proposed_features/Public_Transport&oldid=625726#Stop_area) lists both `name` ("The name by which the stop is known") and `ref` ("The reference by which the stop is known") as "recommended".
+
+### Why it drifted
+
+1. **Data**: of the 590,645 [`public_transport=stop_area`](https://taginfo.openstreetmap.org/tags/public_transport=stop_area#combinations) relations in taginfo (December 2026), 97.2% have a `name` and 8.5% have a `ref`: nine out of ten stop areas are identified by their name alone.
+2. **Editors**: the [Stop Area preset of JOSM](https://josm.openstreetmap.de/browser/josm/trunk/resources/data/defaultpresets.xml) has `name` as its main field and `ref` under the optional ones.
+
+The evidence is about `ref`. A stop area with a `ref` and no `name` is rare (2.8% have no `name`), and it is reported as `info` for the same reason: a stop known by its number is identified.
 
 ---
 
