@@ -711,16 +711,26 @@ fn what_is_linked_is_checked_by_the_proposal_and_the_groups_only_inform() {
 
     // the building with every tag has nothing to say, the open way has it all
     assert!(issues(&set.stations[2].checker).is_empty());
-    assert_eq!(
-        issues(&set.stations[3].checker),
-        vec![
-            ("area_or_building", "ptv2", "error"),
-            ("recommended_tags", "ptv2", "warning"),
-            ("optional_tags", "ptv2", "info"),
-            ("optional_tags", "ptv2", "info"),
-            ("closed_outline", "ptv2", "error"),
-        ]
-    );
+    let open_way = vec![
+        ("recommended_tags", "ptv2", "warning"),
+        ("optional_tags", "ptv2", "info"),
+        ("optional_tags", "ptv2", "info"),
+        ("closed_outline", "ptv2", "error"),
+    ];
+    assert_eq!(issues(&set.stations[3].checker), open_way);
+    // area=yes is only asked for by the 2011 proposal
+    let area = set.stations[3].checker.as_ref().unwrap().checks[0].clone();
+    assert_eq!(area.check, "area_or_building");
+    assert_eq!(area.drift, Some(osmptparser::Drift::Contradicted));
+    assert_eq!(area.status.as_str(), "skipped");
+    let strict = Options::from_json(r#"{"check": {"strict_2011": true}}"#).unwrap();
+    let parser = Parser::new_ptv2("tests/linked.pbf", 2, &strict).unwrap();
+    let strict = parser.get_public_transport_set();
+    let mut with_area = vec![("area_or_building", "ptv2", "error")];
+    with_area.extend(open_way);
+    assert_eq!(issues(&strict.stations[3].checker), with_area);
+    let area = &strict.stations[3].checker.as_ref().unwrap().issues[0];
+    assert_eq!(area.drift, Some(osmptparser::Drift::Contradicted));
 
     assert!(issues(&set.stop_area_groups[0].checker).is_empty());
     let group = issues(&set.stop_area_groups[1].checker);
@@ -948,7 +958,7 @@ fn failed_sqlite_write_preserves_previous_file() {
 
 #[test]
 fn a_stop_area_needs_a_name_or_a_ref() {
-    let found = |tags: &str| {
+    let found = |tags: &str, options: &Options| {
         let osm = format!(
             r#"<osm version="0.6">
   <node id="1" lat="0.0" lon="0.0" version="1"/>
@@ -967,22 +977,47 @@ fn a_stop_area_needs_a_name_or_a_ref() {
   </relation>
 </osm>"#
         );
-        let set = Parser::new_ptv2_from_str(&osm, 1, &Options::default())
+        let set = Parser::new_ptv2_from_str(&osm, 1, options)
             .unwrap()
             .get_public_transport_set();
         let report = set.stop_areas[0].checker.as_ref().unwrap();
         report
             .issues_of("recommended_tags")
-            .map(|i| (i.severity.as_str(), i.message.clone()))
+            .map(|i| (i.severity.as_str(), i.message.clone(), i.drift))
             .collect::<Vec<_>>()
     };
     let name = r#"<tag k="name" v="Main Street"/>"#;
     let number = r#"<tag k="ref" v="123"/>"#;
-    let one = |severity, message: &str| vec![(severity, message.to_string())];
-    assert_eq!(found(""), one("warning", "neither name nor ref is set"));
-    assert_eq!(found(name), one("info", "ref is not set"));
-    assert_eq!(found(number), one("info", "name is not set"));
-    assert!(found(&format!("{name}{number}")).is_empty());
+    let both = format!("{name}{number}");
+    let one = |severity, message: &str, drift| vec![(severity, message.to_string(), drift)];
+    let relaxed = Some(osmptparser::Drift::Relaxed);
+    let default = Options::default();
+    assert_eq!(
+        found("", &default),
+        one("warning", "neither name nor ref is set", None)
+    );
+    assert_eq!(
+        found(name, &default),
+        one("info", "ref is not set", relaxed)
+    );
+    assert_eq!(
+        found(number, &default),
+        one("info", "name is not set", relaxed)
+    );
+    assert!(found(&both, &default).is_empty());
+
+    // the proposal recommends both
+    let strict = Options::from_json(r#"{"check": {"strict_2011": true}}"#).unwrap();
+    assert_eq!(found("", &strict).len(), 2);
+    assert_eq!(
+        found(name, &strict),
+        one("warning", "ref is not set", relaxed)
+    );
+    assert_eq!(
+        found(number, &strict),
+        one("warning", "name is not set", relaxed)
+    );
+    assert!(found(&both, &strict).is_empty());
 }
 
 #[test]
@@ -1094,7 +1129,7 @@ fn non_stop_route_members_do_not_link_stop_areas() {
 }
 
 #[test]
-fn nameless_routes_are_parsed_and_missing_name_is_questioned_info() {
+fn nameless_routes_are_parsed_and_missing_name_is_relaxed_info() {
     let osm = r#"<?xml version='1.0' encoding='UTF-8'?>
 <osm version="0.6">
   <node id="1" lat="0.0" lon="0.0" version="1"/>
@@ -1125,7 +1160,7 @@ fn nameless_routes_are_parsed_and_missing_name_is_questioned_info() {
     assert_eq!(rec_issues.len(), 1);
     assert_eq!(rec_issues[0].data["key"], "name");
     assert_eq!(rec_issues[0].severity.as_str(), "info");
-    assert!(rec_issues[0].questioned);
+    assert_eq!(rec_issues[0].drift, Some(osmptparser::Drift::Relaxed));
     assert_eq!(
         report.check("name_format").unwrap().status.as_str(),
         "skipped"

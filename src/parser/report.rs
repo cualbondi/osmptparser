@@ -36,6 +36,24 @@ impl Severity {
     }
 }
 
+/// How current mapping practice treats a rule of the 2011 PTv2 proposal (see `ptv2-drift.md`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Drift {
+    /// practice does not follow the rule: reported as `info`
+    Relaxed,
+    /// practice is the opposite of the rule: not reported
+    Contradicted,
+}
+
+impl Drift {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Drift::Relaxed => "relaxed",
+            Drift::Contradicted => "contradicted",
+        }
+    }
+}
+
 /// Result of one check: the worst severity among its issues, or why it did not run
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -80,8 +98,8 @@ pub struct Check {
     pub category: Option<&'static str>,
     /// the v4 parse status code this check replaces, where there is one (converter only)
     pub code: Option<u64>,
-    /// true when the rule is in the PTv2 proposal but disputed as a de-facto post-standard practice
-    pub questioned: bool,
+    /// set when the rule is in the PTv2 proposal but practice drifted from it
+    pub drift: Option<Drift>,
     pub status: Status,
 }
 
@@ -100,7 +118,8 @@ pub struct Issue {
     pub check: &'static str,
     pub group: Option<&'static str>,
     pub category: Option<&'static str>,
-    pub questioned: bool,
+    /// set when the rule is in the PTv2 proposal but practice drifted from it
+    pub drift: Option<Drift>,
     pub severity: Severity,
     /// English, for humans. Not stable.
     pub message: String,
@@ -166,7 +185,7 @@ impl Check {
             group,
             category,
             code,
-            questioned: false,
+            drift: None,
             status: Status::Ok,
         }
     }
@@ -183,8 +202,8 @@ impl Check {
         if let Some(code) = self.code {
             json.insert("code".to_string(), json!(code));
         }
-        if self.questioned {
-            json.insert("questioned".to_string(), json!(true));
+        if let Some(drift) = self.drift {
+            json.insert("drift".to_string(), json!(drift.as_str()));
         }
         json.insert("status".to_string(), json!(self.status.as_str()));
         if let Status::Skipped(reason) = &self.status {
@@ -216,8 +235,8 @@ impl Issue {
         if let Some(category) = self.category {
             json.insert("category".to_string(), json!(category));
         }
-        if self.questioned {
-            json.insert("questioned".to_string(), json!(true));
+        if let Some(drift) = self.drift {
+            json.insert("drift".to_string(), json!(drift.as_str()));
         }
         json.insert("severity".to_string(), json!(self.severity.as_str()));
         json.insert("message".to_string(), json!(self.message));

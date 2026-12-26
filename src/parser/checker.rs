@@ -9,7 +9,7 @@ use super::options::{CheckOptions, DrivingSide};
 use super::relation::{
     dist_haversine, is_itinerary_role, Member, Node, Relation, Way, RAIL_ROUTES,
 };
-use super::report::{bbox, Check, Element, Issue, OsmType, Report, Severity};
+use super::report::{bbox, Check, Drift, Element, Issue, OsmType, Report, Severity};
 
 /// ids of the checks, their group and their category, in the order they are reported.
 /// `ptv2`: the rule is in the PTv2 proposal. `custom`: it is not
@@ -54,9 +54,9 @@ pub const CHECKS: [(&str, &str, &str); 38] = [
     ("way_barriers", "ways", "custom"),
 ];
 
-/// checks whose PTv2 rule is disputed as a de-facto post-standard practice (see `ptv2-questioned.md`)
-fn is_questioned(check: &str) -> bool {
-    check == "name_format"
+/// checks whose whole PTv2 rule practice drifted from (see `ptv2-drift.md`)
+fn drift_of(check: &str) -> Option<Drift> {
+    (check == "name_format").then_some(Drift::Contradicted)
 }
 
 const ROLES: [&str; 8] = [
@@ -426,7 +426,7 @@ impl<'a> Route<'a> {
             check,
             group: CHECKS.iter().find(|c| c.0 == check).map(|c| c.1),
             category: CHECKS.iter().find(|c| c.0 == check).map(|c| c.2),
-            questioned: is_questioned(check),
+            drift: drift_of(check),
             severity,
             message,
             elements: members
@@ -439,6 +439,15 @@ impl<'a> Route<'a> {
                 .collect(),
             bbox: bbox(nodes.map(|n| (n.lon, n.lat))),
             data: data.as_object().cloned().unwrap_or_else(Map::new),
+        }
+    }
+
+    /// severity of a recommended rule that practice does not follow
+    fn relaxed(&self) -> Severity {
+        if self.options.strict_2011 {
+            Severity::Warning
+        } else {
+            Severity::Info
         }
     }
 
@@ -524,7 +533,7 @@ impl<'a> Route<'a> {
                 let mut issue = self.issue(
                     "recommended_tags",
                     if is_name {
-                        Severity::Info
+                        self.relaxed()
                     } else {
                         Severity::Warning
                     },
@@ -533,7 +542,7 @@ impl<'a> Route<'a> {
                     json!({ "key": key }),
                 );
                 if is_name {
-                    issue.questioned = true;
+                    issue.drift = Some(Drift::Relaxed);
                 }
                 issue
             })
@@ -769,7 +778,7 @@ impl<'a> Route<'a> {
             ),
             (
                 self.stops.is_empty(),
-                Severity::Info,
+                self.relaxed(),
                 "stop_positions",
                 "the route has no stop positions",
             ),
@@ -784,13 +793,17 @@ impl<'a> Route<'a> {
             .iter()
             .filter(|(broken, _, _, _)| *broken)
             .map(|(_, severity, missing, message)| {
-                self.issue(
+                let mut issue = self.issue(
                     "has_stops",
                     *severity,
                     message.to_string(),
                     &[],
                     json!({ "missing": missing }),
-                )
+                );
+                if *missing == "stop_positions" {
+                    issue.drift = Some(Drift::Relaxed);
+                }
+                issue
             })
             .collect()
     }
@@ -1413,7 +1426,7 @@ impl<'a> Route<'a> {
         let issue = |reason: &str, message: String| {
             self.issue(
                 "name_format",
-                Severity::Info,
+                self.relaxed(),
                 message,
                 &[],
                 json!({ "reason": reason }),
@@ -1425,13 +1438,18 @@ impl<'a> Route<'a> {
             found.sort_unstable();
             found
         };
-        let form = "name is not like \"<ref>: <from> => <to>\"".to_string();
+        // the form is only asked for with `strict_2011`: `name` is the name of the route
+        let form = || {
+            let message = "name is not like \"<ref>: <from> => <to>\"".to_string();
+            let strict = self.options.strict_2011;
+            Ok(strict.then(|| issue("form", message)).into_iter().collect())
+        };
         if name.contains("<=>") || name.contains("==>") {
-            return Ok(vec![issue("form", form)]);
+            return form();
         }
         let first_arrow = arrows(name).first().map(|a| a.0);
         let Some(colon) = first_arrow.and_then(|at| name[..at].rfind(':')) else {
-            return Ok(vec![issue("form", form)]);
+            return form();
         };
         let (prefix, itinerary) = (&name[..colon], &name[colon + 1..]);
         let mut parts = Vec::new();
@@ -1795,7 +1813,7 @@ pub fn check(relation: &Relation, options: &CheckOptions) -> Report {
     let mut report = Report::default();
     for (id, group, category) in CHECKS {
         let mut check = Check::new(id, Some(group), Some(category), None);
-        check.questioned = is_questioned(id);
+        check.drift = drift_of(id);
         if !options.is_enabled(id) {
             report.skip(check, "disabled");
             continue;
@@ -2020,6 +2038,14 @@ mod tests {
         fn check(&self) -> Report {
             check(&self.relation(), &CheckOptions::default())
         }
+
+        fn check_strict(&self) -> Report {
+            let options = CheckOptions {
+                strict_2011: true,
+                ..CheckOptions::default()
+            };
+            check(&self.relation(), &options)
+        }
     }
 
     fn status(report: &Report, id: &str) -> Status {
@@ -2102,13 +2128,13 @@ mod tests {
         let report = good().without_tag("from").check();
         let issue = fails(&report, "recommended_tags", Status::Warning, &[]);
         assert_eq!(issue.data["key"], "from");
-        assert!(!issue.questioned);
+        assert_eq!(issue.drift, None);
 
-        // missing name is info + questioned (post-standard consensus against synthetic names)
+        // missing name is relaxed to info (consensus against synthetic names)
         let report = good().without_tag("name").check();
         let issue = fails(&report, "recommended_tags", Status::Info, &[]);
         assert_eq!(issue.data["key"], "name");
-        assert!(issue.questioned);
+        assert_eq!(issue.drift, Some(Drift::Relaxed));
         let json = report.to_json();
         assert_eq!(
             json["issues"]
@@ -2116,9 +2142,12 @@ mod tests {
                 .unwrap()
                 .iter()
                 .find(|i| i["check"] == "recommended_tags")
-                .unwrap()["questioned"],
-            json!(true)
+                .unwrap()["drift"],
+            json!("relaxed")
         );
+        let report = good().without_tag("name").check_strict();
+        let issue = fails(&report, "recommended_tags", Status::Warning, &[]);
+        assert_eq!(issue.drift, Some(Drift::Relaxed));
 
         // ref, operator and network are only asked for without a route_master
         let route = good().without_tag("ref").without_tag("network");
@@ -2384,6 +2413,9 @@ mod tests {
         let report = good().remove(2).remove(0).check();
         let issue = fails(&report, "has_stops", Status::Info, &[]);
         assert_eq!(issue.data["missing"], "stop_positions");
+        assert_eq!(issue.drift, Some(Drift::Relaxed));
+        let report = good().remove(2).remove(0).check_strict();
+        fails(&report, "has_stops", Status::Warning, &[]);
         // one stop
         let report = good().remove(3).remove(2).check();
         assert_eq!(missing(&report), vec!["stops"]);
@@ -2767,9 +2799,9 @@ mod tests {
         let reason = |route: Fixture| {
             let report = route.check();
             let check = report.check("name_format").unwrap();
-            assert!(check.questioned);
+            assert_eq!(check.drift, Some(Drift::Contradicted));
             let issue = fails(&report, "name_format", Status::Info, &[]);
-            assert!(issue.questioned);
+            assert_eq!(issue.drift, Some(Drift::Contradicted));
             let json = report.to_json();
             assert_eq!(
                 json["issues"]
@@ -2777,13 +2809,19 @@ mod tests {
                     .unwrap()
                     .iter()
                     .find(|i| i["check"] == "name_format")
-                    .unwrap()["questioned"],
-                json!(true)
+                    .unwrap()["drift"],
+                json!("contradicted")
             );
             issue.data["reason"].as_str().unwrap().to_string()
         };
-        assert_eq!(reason(good().tag("name", "Bus 1")), "form");
-        assert_eq!(reason(good().tag("name", "Bus 1: A <=> B")), "form");
+        // a name that is not in the form of the proposal is only an issue with strict_2011
+        for name in ["Bus 1", "Bus 1: A <=> B"] {
+            let route = good().tag("name", name);
+            assert_eq!(status(&route.check(), "name_format"), Status::Ok, "{name}");
+            let report = route.check_strict();
+            let issue = fails(&report, "name_format", Status::Warning, &[]);
+            assert_eq!(issue.data["reason"], "form", "{name}");
+        }
         assert_eq!(reason(good().tag("name", "Bus 2: A => B")), "ref");
         assert_eq!(reason(good().tag("name", "Bus 1: C => B")), "from");
         assert_eq!(reason(good().tag("name", "Bus 1: A => C")), "to");

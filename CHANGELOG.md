@@ -1,3 +1,14 @@
+## v7.0.0 (2026-12-26)
+
+Report where the checker drifts from the 2011 PTv2 proposal, and stop asking for `area=yes` on station ways. Breaking release.
+
+ - Changed **(breaking)**: `questioned` is replaced by `drift` (`relaxed` or `contradicted`) on `Check` and `Issue` and in the JSON (`"drift": "relaxed"`). `Drift` is exported at the crate root. `ptv2-questioned.md` is now `ptv2-drift.md`, with the criteria for a rule to drift and the evidence of each one.
+ - Changed **(breaking)**: station `area_or_building` is `contradicted` and no longer runs (`skipped`, reason `contradicted`): a closed station way is an area without `area=yes`. An unclosed way is still an error of `closed_outline`.
+ - Changed: `name_format` is `contradicted`: a `name` that is not `<ref>: <from> => <to>` is no longer reported; a `name` written with arrows is still compared with `ref`, `from` and `to` at `info`.
+ - Changed: missing stop positions in `has_stops` carry `"drift": "relaxed"` (severity unchanged, `info`).
+ - Changed: the missing `name` or `ref` of a stop area that has the other one (`info` since v6.1.2) carries `"drift": "relaxed"`.
+ - Added: `"check": { "strict_2011": true }` (`CheckOptions::strict_2011`) restores the severities of the proposal: `area_or_building` runs as an error, and the `name` form, the missing `name` and the missing stop positions are warnings, and a stop area is asked for both `name` and `ref`.
+
 ## v6.1.2 (2026-12-26)
 
 A stop area needs a `name` or a `ref`, not both.

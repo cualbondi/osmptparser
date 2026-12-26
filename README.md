@@ -189,6 +189,7 @@ The same rules at every level: a key that is omitted or `true` is on with its de
  - `{}` checks and converts with everything on.
  - `"convert": false` only checks (the route has `"geometry": null`), `"check": false` only converts.
  - `"check": { "version_tag": false }` switches one check off; every check id below can be used.
+ - `"check": { "strict_2011": true }` judges by the 2011 PTv2 proposal alone, without what [ptv2-drift.md](ptv2-drift.md) relaxes. Off when omitted.
  - `modes` are the `route=*` values loaded. `aerialway` and `ferry` can be added to the list.
  - `layout` (`grouped` or `flat`) and `format` (`json`, `ndjson`, `msgpack` or `sqlite`) are the ones of the [output](#output); `--layout` and `--format` of the CLI override them.
 
@@ -275,7 +276,7 @@ The `checker` of every object and `properties.converter` of each route (absent w
 }
 ```
 
- - `checks`: one entry per check, always all of them, in the order of the tables below. `status` is `ok`, `info`, `warning`, `error` (the worst severity among its issues) or `skipped`, with a `reason`: `disabled`, `<other check> failed`, or `the stops have no name` for `from_to_names`. Checker entries have a `group` and a `category`, plus `"questioned": true` when the PTv2 rule is disputed as a de-facto post-standard practice (see [ptv2-questioned.md](ptv2-questioned.md)); converter entries have the v4 parse status `code` they replace, where there is one.
+ - `checks`: one entry per check, always all of them, in the order of the tables below. `status` is `ok`, `info`, `warning`, `error` (the worst severity among its issues) or `skipped`, with a `reason`: `disabled`, `<other check> failed`, or `the stops have no name` for `from_to_names`. Checker entries have a `group` and a `category`, plus a `drift` (`relaxed` or `contradicted`, also on the issues) when the rule is in the proposal but mapping practice drifted from it (see [ptv2-drift.md](ptv2-drift.md)); a `contradicted` check that does not run is `skipped` with the `reason` `contradicted`; converter entries have the v4 parse status `code` they replace, where there is one.
  - `issues`: one entry per finding. `message` is for humans and not stable. `elements` are the OSM objects involved (empty when it is about the relation itself), `bbox` is `[minLon, minLat, maxLon, maxLat]` around them (omitted when there are none, or their coordinates are not loaded), `data` has the machine-readable details.
 
 ### Checker
@@ -287,25 +288,27 @@ Every check has a `category` and a severity:
 | `ptv2`: the rule is in the [PTv2 proposal](https://wiki.openstreetmap.org/wiki/Proposal:Public_Transport) | the proposal marks it mandatory | the proposal says "should" or "recommended" | the proposal marks it optional (no check yet) |
 | `custom`: it is not (from other wiki pages, PTNA, pt_assistant, JOSM, Osmose, or ours) | the route does not work without it | tools need it to use the route | nice to have |
 
+The checker follows current mapping practice where it drifted from the 2011 proposal: a rule that is no longer followed is `relaxed` to `info`, one that is now mapped the opposite way is `contradicted` and not reported. [ptv2-drift.md](ptv2-drift.md) has every such rule with its evidence, and the criteria to add one. `strict_2011` gives the severities of the proposal back.
+
 An *itinerary way* is a way member with no role or `hail_and_ride` (`forward` and `backward` ways are also walked, and reported by `member_roles`). Two consecutive itinerary ways *connect* when they share a node that is an end node of both; any node of a closed way (roundabout) counts.
 
 | Group | Check | Category | Severity | Rule | `data` |
 |---|---|---|---|---|---|
 | tags | `required_tags` | ptv2 | error | `type=route` and `route=*` are set | `key` |
-| tags | `recommended_tags` | ptv2 | warning | `name`, `from`, `to` are set; `ref`, `operator`, `network` too unless the route is in a route_master | `key` |
+| tags | `recommended_tags` | ptv2 | warning, info for `name` ([relaxed](ptv2-drift.md)) | `name`, `from`, `to` are set; `ref`, `operator`, `network` too unless the route is in a route_master | `key` |
 | tags | `route_master` | ptv2 | warning | the route is a member of a `type=route_master` relation of the file | |
 | tags | `version_tag` | custom | warning | `public_transport:version=2` | `value` |
 | tags | `roundtrip` | custom | info | `roundtrip=yes` if and only if the first and last stop are the same object. Skipped with fewer than 2 stops | `value` |
 | tags | `from_to_names` | custom | info | `from` is the `name` of the first stop or platform, `to` of the last. Skipped without `from`/`to` or stop names | `key`, `value`, `stop_name` |
 | tags | `route_master_tags` | custom | warning | `network`, `operator`, `ref` and `colour` are the same as on each route_master of the route, and `route` is its `route_master`; a tag only one of the two has is not compared. Skipped when the route is in no route_master | `key`, `value`, `route_master`, `route_master_value` |
 | tags | `route_multiple_masters` | custom | warning | the route is a member of at most one route_master | `route_masters` |
-| tags | `name_format` | ptv2 ([questioned](ptv2-questioned.md)) | info | `name` is like `<ref>: <from> => <via> => <to>` (also `->`, `→`, `⇒`): `ref` is before the colon, the first and last parts are `from` and `to`, the parts between are the `;` separated values of `via`. Names are compared without what is in parentheses, and one may be a part of the other. Skipped without `name` | `reason`: `form`, `ref`, `from`, `to` or `via` |
+| tags | `name_format` | ptv2 ([contradicted](ptv2-drift.md)) | info, warning with `strict_2011` | a `name` written with arrows, like `<ref>: <from> => <to>` (also `->`, `→`, `⇒`), agrees with the tags: `ref` is before the colon, the first and last parts are `from` and `to`. Names are compared without what is in parentheses, and one may be a part of the other. A `name` that is not in that form is only reported with `strict_2011`. Skipped without `name` | `reason`: `form`, `ref`, `from` or `to` |
 | tags | `schedule_tags` | custom | info, warning for invalid syntax | at least one of `opening_hours`, `interval` or `interval:conditional` is set (`info` when missing), and any `interval`, `interval:conditional` or `duration` follows OSM duration syntax (`warning` when invalid) | `reason`: `missing` or `invalid_value`; `key`, `value` |
 | members | `member_roles` | ptv2 | warning | every role is empty, `hail_and_ride`, `stop`, `stop_entry_only`, `stop_exit_only`, `platform`, `platform_entry_only` or `platform_exit_only` | `role` |
 | members | `member_order` | ptv2 | warning | all stops and platforms come before the first itinerary way | |
 | members | `member_types` | ptv2 | error | stops are nodes, itinerary members are ways, a relation is only allowed as a platform | `role`, `type` |
 | members | `has_ways` | ptv2 | error | at least 1 itinerary way | |
-| members | `has_stops` | ptv2 | warning, info when missing stop positions | at least 2 stops, at least one stop member (`info` when missing), at least one platform member | `missing`: `stops`, `stop_positions` or `platforms` |
+| members | `has_stops` | ptv2 | warning, info when missing stop positions ([relaxed](ptv2-drift.md)) | at least 2 stops, at least one stop member (`info` when missing), at least one platform member | `missing`: `stops`, `stop_positions` or `platforms` |
 | members | `stop_platform_pairs` | ptv2 | warning | every stop member is immediately followed by a platform member | |
 | members | `stop_platform_pairs_near` | custom | info | a stop and the platform right after it are at most `max_distance_m` apart | `distance_m` |
 | stops | `stop_tags` | ptv2 | error, warning for a legacy tag | stops have `public_transport=stop_position`, platforms `public_transport=platform` | `role`, `public_transport` |
@@ -352,7 +355,7 @@ Stop area:
 | Group | Check | Category | Severity | Rule | `data` |
 |---|---|---|---|---|---|
 | tags | `required_tags` | ptv2 | error | `type=public_transport` is set | `key` |
-| tags | `recommended_tags` | ptv2 | warning | `name` or `ref` is set. When only one of them is, the other is reported as info | `key` |
+| tags | `recommended_tags` | ptv2 ([relaxed](ptv2-drift.md)) | warning; info when one of them is set; warning for each with `strict_2011` | `name` or `ref` is set. When only one of them is, the other is reported as info | `key` |
 | members | `member_roles` | ptv2 | warning | every role is empty, `stop` or `platform`; a stop position has `stop` and is a node, a platform has `platform`, a station has none | `expected` |
 | members | `has_stop_position` | ptv2 | warning | at least one stop position | |
 | members | `has_platform` | ptv2 | warning | at least one platform | |
@@ -363,7 +366,7 @@ Station:
 
 | Group | Check | Category | Severity | Rule | `data` |
 |---|---|---|---|---|---|
-| tags | `area_or_building` | ptv2 | error | a way has `area=yes` or `building=*` | |
+| tags | `area_or_building` | ptv2 ([contradicted](ptv2-drift.md)) | skipped, error with `strict_2011` | a way has `area=yes` or `building=*` | |
 | tags | `recommended_tags` | ptv2 | warning | `name` is set | `key` |
 | tags | `optional_tags` | ptv2 | info | `operator`, `network` are set | `key` |
 | geometry | `closed_outline` | ptv2 | error | the way, or every ring of the multipolygon, is closed | |
