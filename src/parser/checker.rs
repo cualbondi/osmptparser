@@ -96,6 +96,10 @@ const ROAD_ROUTES: [&str; 5] = ["bus", "trolleybus", "coach", "share_taxi", "sch
 /// how far from the route a platform can be to be a platform of that part of the route
 const PLATFORM_NEAR_M: f64 = 50.0;
 
+/// two parts of the route whose distances to a platform differ in less than this are as near
+/// to it: well under the 1 cm of the osm coordinates and over the rounding of the distances
+const SAME_DISTANCE_M: f64 = 0.001;
+
 const ARROWS: [&str; 4] = ["=>", "->", "→", "⇒"];
 
 /// `service=*` of the service roads a bus route is not expected on
@@ -1524,19 +1528,32 @@ impl<'a> Route<'a> {
 
     /// every time the `path` passes by the `node`: the index of the segment of the
     /// path nearest to it, how far along that segment, and the side the node is on
-    /// (positive on the left)
+    /// (positive on the left). A path that goes and comes back along the same street
+    /// without getting away from the node has a segment for each way, both as near
     fn passes(&self, path: &[&Node], node: &Node) -> Vec<(usize, f64, f64)> {
         let mut passes = Vec::new();
-        let mut nearest: Option<(f64, (usize, f64, f64))> = None;
+        let mut nearest = Vec::new();
+        let mut nearest_m = f64::INFINITY;
         for (i, step) in path.windows(2).enumerate() {
             let (distance, along, side) = locate(node, step[0], step[1]);
             if distance > PLATFORM_NEAR_M {
-                passes.extend(nearest.take().map(|n| n.1));
-            } else if nearest.is_none_or(|n| distance < n.0) {
-                nearest = Some((distance, (i, along, side)));
+                passes.append(&mut nearest);
+                nearest_m = f64::INFINITY;
+                continue;
+            }
+            // the node where two ways meet is twice in the path: it has no sides
+            if step[0].id == step[1].id {
+                continue;
+            }
+            if distance < nearest_m - SAME_DISTANCE_M {
+                nearest.clear();
+            }
+            if distance < nearest_m + SAME_DISTANCE_M {
+                nearest.push((i, along, side));
+                nearest_m = nearest_m.min(distance);
             }
         }
-        passes.extend(nearest.map(|n| n.1));
+        passes.append(&mut nearest);
         passes
     }
 
@@ -2972,6 +2989,26 @@ mod tests {
 
         let report = route.tag("route", "tram").check();
         assert_eq!(status(&report, "platforms_side"), Status::Ok);
+    }
+
+    #[test]
+    fn platforms_side_of_a_street_driven_out_and_back() {
+        // the route turns back 22 m after the platform: it is on its left on the way out
+        // and on its right on the way back
+        let mut route = good()
+            .set(3, platform(102, 0.0018, "C"))
+            .push(way(3, &[13, 12]));
+        route.members.insert(4, platform(103, 0.001, "B"));
+        assert_eq!(status(&route.check(), "platforms_side"), Status::Ok);
+
+        // the same street only driven out
+        let route = route.remove(7);
+        fails(
+            &route.check(),
+            "platforms_side",
+            Status::Info,
+            &[("node", 102)],
+        );
     }
 
     #[test]

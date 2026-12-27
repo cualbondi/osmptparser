@@ -4,6 +4,8 @@ extern crate crossbeam;
 #[cfg(not(target_arch = "wasm32"))]
 extern crate osm_pbf_iter;
 use std::io::{self, Write};
+#[cfg(not(target_arch = "wasm32"))]
+mod blob;
 pub mod checker;
 mod converter;
 pub mod entity_checker;
@@ -27,8 +29,8 @@ use std::sync::Arc;
 
 #[cfg(not(target_arch = "wasm32"))]
 use osm_pbf_iter::{
-    delta::DeltaEncodedIter, Blob, BlobReader, Node as PbfNode, Primitive, PrimitiveBlock,
-    Relation as PbfRelation, RelationMemberType, Way as PbfWay,
+    delta::DeltaEncodedIter, Node as PbfNode, Primitive, PrimitiveBlock, Relation as PbfRelation,
+    RelationMemberType, Way as PbfWay,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use protobuf_iter::{MessageIter, PackedIter, PackedVarint, ParseValue};
@@ -37,6 +39,8 @@ use rustc_hash::{FxHashMap, FxHashSet};
 #[cfg(not(target_arch = "wasm32"))]
 use std::{io::BufReader, sync::RwLock, thread};
 
+#[cfg(not(target_arch = "wasm32"))]
+use blob::{Blob, Blobs};
 use linked::Linked;
 use options::Options;
 use relation::{Area, Member, Node, PublicTransport, Relation, Tags, Way};
@@ -108,9 +112,9 @@ struct ConditionValue {
 
 /// A single parsed filter condition (one segment between `&`)
 struct Condition {
-    /// tag key to look up (keeps a leading `!` when the key is negated)
+    /// tag key to look up (without the leading `!`)
     key: String,
-    /// whether the key was negated with a leading `!`
+    /// whether the key was negated with a leading `!`: the condition is met when the rest of it is not
     key_negated: bool,
     /// accepted values (after `=`); `None` when the condition only checks key presence/absence
     values: Option<Vec<ConditionValue>>,
@@ -142,9 +146,8 @@ struct MessageNodes {
     nodes: FxHashMap<u64, NodeData>,
 }
 
-/// `Read` adapter whose `read` only returns less than asked at end of input: osm_pbf_iter's
-/// `BlobReader` takes a short read of a blob's 4-byte length as the end of the file, and a
-/// `BufReader` returns one when that length straddles its buffer, silently dropping the rest.
+/// `Read` adapter whose `read` only returns less than asked at end of input: a `BufReader`
+/// also does when what is asked straddles its buffer.
 struct ReadFull<R>(R);
 
 impl<R: Read> Read for ReadFull<R> {
@@ -191,6 +194,7 @@ impl Parser {
     /// "!tag_key" (does not have the tag)
     /// "tag_key=tag_value" (equality with one value)
     /// "tag_key=!tag_value" (negation)
+    /// "!tag_key=tag_value" (does not have the tag with that value: it has another one, or no tag)
     /// "tag_key=tag_value,tag_value2&tag_key2=tag_value3" (comma means OR, & means AND)
     /// "tag_key=!tag_value,!tag_value2&tag_key2=tag_value3" (negation works with individual values)
     fn parse_filters(filters: &str) -> Vec<Condition> {
@@ -198,8 +202,11 @@ impl Parser {
             .split('&')
             .map(|condition| {
                 let mut condition_split = condition.split('=');
-                let key = condition_split.next().unwrap().to_string();
-                let key_negated = key.starts_with('!');
+                let key = condition_split.next().unwrap();
+                let (key, key_negated) = match key.strip_prefix('!') {
+                    Some(stripped) => (stripped.to_string(), true),
+                    None => (key.to_string(), false),
+                };
                 let values = condition_split.next().map(|values| {
                     values
                         .split(',')
@@ -234,19 +241,14 @@ impl Parser {
     {
         for condition in conditions {
             let tag = get_tags().find(|&kv| kv.0 == condition.key);
-            if (condition.key_negated && tag.is_some()) || (!condition.key_negated && tag.is_none())
-            {
+            let found = tag.is_some_and(|(_, tag_value)| match &condition.values {
+                Some(values) => values
+                    .iter()
+                    .any(|cv| (tag_value == cv.value) != cv.negated),
+                None => true,
+            });
+            if found == condition.key_negated {
                 return false;
-            }
-            if let Some(values) = &condition.values {
-                let tag_value = tag.unwrap().1;
-                let found = values.iter().any(|cv| {
-                    (cv.negated && tag_value != cv.value.as_str())
-                        || (!cv.negated && tag_value == cv.value.as_str())
-                });
-                if !found {
-                    return false;
-                }
             }
         }
         true
@@ -389,6 +391,7 @@ impl Parser {
     /// threads. Each worker folds the blobs it receives into a per-worker `S` (starting
     /// from `S::default()`) by calling `process` once per blob with the decompressed
     /// bytes, and the per-worker states are returned for the caller to reduce.
+    /// A blob that cannot be read is an error, whatever was read before it.
     /// `label` is only used for the progress line printed to stderr.
     fn collect_from_pbf<S, P>(
         label: &str,
@@ -403,26 +406,30 @@ impl Parser {
         progress!("START {} map, ", label);
 
         let f = File::open(pbf_filename)?;
-        let mut reader = BlobReader::new(ReadFull(BufReader::new(f)));
+        let blobs = Blobs::new(BufReader::new(f));
 
         let mut workers = Vec::with_capacity(cpus);
         for _ in 0..cpus {
             let (req_tx, req_rx) = sync_channel::<Blob>(2);
-            let (res_tx, res_rx) = sync_channel::<S>(0);
+            let (res_tx, res_rx) = sync_channel::<io::Result<S>>(0);
             workers.push((req_tx, res_rx));
             let process = process.clone();
             thread::spawn(move || {
-                let mut state = S::default();
+                let mut state = Ok(S::default());
                 while let Ok(blob) = req_rx.recv() {
-                    let data = (blob as Blob).into_data();
-                    process(&mut state, &data);
+                    state = state.and_then(|mut state| {
+                        process(&mut state, &blob.into_data()?);
+                        Ok(state)
+                    });
                 }
-                res_tx.send(state).unwrap();
+                // nobody waits for it after an error in the file or in another worker
+                res_tx.send(state).ok();
             });
         }
 
         let mut w = 0;
-        for blob in &mut reader {
+        for blob in blobs {
+            let blob = blob?;
             let req_tx = &workers[w].0;
             w = (w + 1) % cpus;
             req_tx.send(blob).unwrap();
@@ -434,7 +441,7 @@ impl Parser {
         let mut results = Vec::with_capacity(cpus);
         for (req_tx, res_rx) in workers.into_iter() {
             drop(req_tx);
-            results.push(res_rx.recv().unwrap());
+            results.push(res_rx.recv().unwrap()?);
         }
         Ok(results)
     }
@@ -1003,31 +1010,37 @@ impl IntoIterator for Parser {
 mod tests {
     use super::*;
 
-    /// returns at most one byte per `read`, like a `BufReader` at its buffer's edge
-    struct OneByte<R>(R);
-
-    impl<R: Read> Read for OneByte<R> {
-        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-            let len = buf.len().min(1);
-            self.0.read(&mut buf[..len])
-        }
-    }
-
-    fn blob_count<R: Read>(read: R) -> usize {
-        BlobReader::new(read).count()
+    fn matches(filter: &str, tags: &[(&str, &str)]) -> bool {
+        let conditions = Parser::parse_filters(filter);
+        Parser::matches_conditions(|| tags.iter().copied(), &conditions)
     }
 
     #[test]
-    fn read_full_reads_every_blob_whatever_the_underlying_reads() {
-        let all = blob_count(File::open("tests/test.pbf").unwrap());
-        assert!(all > 1);
-        assert_eq!(
-            blob_count(OneByte(File::open("tests/test.pbf").unwrap())),
-            0
-        );
-        assert_eq!(
-            blob_count(ReadFull(OneByte(File::open("tests/test.pbf").unwrap()))),
-            all
-        );
+    fn filters() {
+        let tags = [("name", "bar"), ("level", "2")];
+        for filter in [
+            "name",
+            "!ref",
+            "level=1,2",
+            "name=!foo",
+            "!name=foo",
+            "!name=foo,baz",
+            "!ref=foo",
+            "name&!ref&!level=3",
+        ] {
+            assert!(matches(filter, &tags), "{}", filter);
+        }
+        for filter in [
+            "ref",
+            "!name",
+            "level=1,3",
+            "name=!bar",
+            "ref=!foo",
+            "!name=bar",
+            "!name=foo,bar",
+            "level&!name",
+        ] {
+            assert!(!matches(filter, &tags), "{}", filter);
+        }
     }
 }
