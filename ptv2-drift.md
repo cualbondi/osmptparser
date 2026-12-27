@@ -101,7 +101,7 @@ A route with no platforms, or with fewer than 2 stops of any kind, is still a wa
 
 ## Stop area `recommended_tags` — `name` and `ref` on a stop area
 
-A stop area with a `name` or a `ref` is identified: the one that is missing is `relaxed` to `info`. With neither it is a warning. With `strict_2011` each missing one is a warning.
+A stop area with a `name` or a `ref` is identified: the one that is missing is `relaxed` to `info`. With neither it is a warning. Any `ref:*`, like [`ref:IFOPT`](https://wiki.openstreetmap.org/wiki/Key:ref:IFOPT), counts as `ref`. With `strict_2011` each missing one is a warning, and only `ref` itself counts.
 
 ### What the PTv2 proposal specified
 
