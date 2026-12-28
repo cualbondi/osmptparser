@@ -1,4 +1,4 @@
-## v7.0.1 (2026-12-27)
+## v7.1.1 (2026-12-28)
 
 Fix areas missing from the output, negated filters, false `platforms_side` issues and broken pbf files read as empty ones.
 
@@ -8,6 +8,12 @@ Fix areas missing from the output, negated filters, false `platforms_side` issue
  - Fixed: `platforms_side` and `platforms_order` count both directions of a street driven out and back near a platform. They took one of them, by the rounding of the distances.
  - Fixed: a pbf that is empty, cut, not a pbf, or compressed with something other than zlib is an error. It gave empty or partial output, or a panic with bad zlib data.
  - Fixed: pbf blobs of unknown types are skipped, as the format asks. The first one ended the reading.
+
+## v7.1.0 (2026-12-28)
+
+A `ref:*` identifies a stop area like `ref` does.
+
+ - Changed: `recommended_tags` of stop areas accepts any `ref:*` (like `ref:IFOPT`) as the `ref`. With `strict_2011` only `ref` counts.
 
 ## v7.0.0 (2026-12-26)
 
