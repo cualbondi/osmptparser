@@ -1,3 +1,7 @@
+## v7.1.0
+
+Upgrade to [osmptparser v7.1.0](https://github.com/cualbondi/osmptparser/blob/master/CHANGELOG.md): `recommended_tags` of stop areas accepts any `ref:*` (like `ref:IFOPT`) as the `ref`, except with `strict_2011`.
+
 ## v7.0.0
 
 Upgrade to [osmptparser v7.0.0](https://github.com/cualbondi/osmptparser/blob/master/CHANGELOG.md). Breaking release.
