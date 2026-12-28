@@ -739,9 +739,8 @@ checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 
 [[package]]
 name = "osm_pbf_iter"
-version = "0.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1998ded392212fad69f25e7510fc34d095f585fc5e67282b99f2a4f993cbcfe6"
+version = "0.3.0"
+source = "git+https://github.com/cualbondi/rust-osm-pbf-iter?rev=f38881ca8fa25aff5acd24307b56a7c75801237a#f38881ca8fa25aff5acd24307b56a7c75801237a"
 dependencies = [
  "libdeflater",
  "protobuf_iter",
@@ -753,7 +752,6 @@ version = "7.1.1"
 dependencies = [
  "criterion",
  "crossbeam",
- "libdeflater",
  "num_cpus",
  "osm_pbf_iter",
  "pprof",
@@ -877,8 +875,7 @@ dependencies = [
 [[package]]
 name = "protobuf_iter"
 version = "0.1.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dd97a2e5d78e0dcb240ef1e192e7e29a1f29070bd71d182a5ed55b6ac055f19e"
+source = "git+https://github.com/cualbondi/rust-protobuf-iter?rev=1713a92fce5f395498bad3bc5fc791eba9bc3dde#1713a92fce5f395498bad3bc5fc791eba9bc3dde"
 
 [[package]]
 name = "quick-xml"
