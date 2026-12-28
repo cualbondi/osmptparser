@@ -115,6 +115,16 @@ fn missing_tags(
         .collect()
 }
 
+/// The `ref` of a stop area or, unless `strict_2011`, any `ref:*`
+fn stop_area_ref(tags: &Tags, strict_2011: bool) -> Option<&str> {
+    tag(tags, "ref").or_else(|| {
+        let mut namespaced = tags.keys().filter(|key| key.starts_with("ref:"));
+        namespaced
+            .find_map(|key| tag(tags, key))
+            .filter(|_| !strict_2011)
+    })
+}
+
 /// Is a `type=route_master` relation mapped as the PTv2 proposal asks. `route_modes` has
 /// `route=*` of the `type=route` relations of the file, and `None` for its other relations
 pub fn route_master(master: &RouteMaster, route_modes: &FxHashMap<u64, Option<String>>) -> Report {
@@ -243,8 +253,12 @@ pub fn stop_area(area: &StopArea, members: &[StopAreaMember], strict_2011: bool)
             "type=public_transport is not set",
             json!({ "key": "type" }),
         ),
-        // something has to identify the stop area to people: its name, or at least its ref
-        "recommended_tags" => match (tag(&area.tags, "name"), tag(&area.tags, "ref")) {
+        // something has to identify the stop area to people: its name, or at least its ref.
+        // Many networks number their stops in a `ref:*` (like `ref:IFOPT`) instead of `ref`
+        "recommended_tags" => match (
+            tag(&area.tags, "name"),
+            stop_area_ref(&area.tags, strict_2011),
+        ) {
             (None, None) if !strict_2011 => one(
                 check,
                 Severity::Warning,
@@ -257,8 +271,12 @@ pub fn stop_area(area: &StopArea, members: &[StopAreaMember], strict_2011: bool)
                 } else {
                     Severity::Info
                 };
-                let mut issues =
-                    missing_tags(checks, check, severity, &area.tags, &["name", "ref"]);
+                let keys: &[&str] = if number.is_some() {
+                    &["name"]
+                } else {
+                    &["name", "ref"]
+                };
+                let mut issues = missing_tags(checks, check, severity, &area.tags, keys);
                 if name.or(number).is_some() {
                     for issue in &mut issues {
                         issue.drift = Some(Drift::Relaxed);

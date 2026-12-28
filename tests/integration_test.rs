@@ -1005,12 +1005,23 @@ fn a_stop_area_needs_a_name_or_a_ref() {
         one("info", "name is not set", relaxed)
     );
     assert!(found(&both, &default).is_empty());
+    let ifopt = r#"<tag k="ref:IFOPT" v="de:09184:2315"/>"#;
+    let named_ifopt = format!("{name}{ifopt}");
+    assert!(found(&named_ifopt, &default).is_empty());
+    assert_eq!(
+        found(ifopt, &default),
+        one("info", "name is not set", relaxed)
+    );
 
     // the proposal recommends both
     let strict = Options::from_json(r#"{"check": {"strict_2011": true}}"#).unwrap();
     assert_eq!(found("", &strict).len(), 2);
     assert_eq!(
         found(name, &strict),
+        one("warning", "ref is not set", relaxed)
+    );
+    assert_eq!(
+        found(&named_ifopt, &strict),
         one("warning", "ref is not set", relaxed)
     );
     assert_eq!(

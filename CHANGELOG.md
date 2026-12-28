@@ -1,3 +1,9 @@
+## v7.1.0 (unreleased)
+
+A `ref:*` identifies a stop area like `ref` does.
+
+ - Changed: `recommended_tags` of stop areas accepts any `ref:*` (like `ref:IFOPT`) as the `ref`. With `strict_2011` only `ref` counts.
+
 ## v7.0.0 (2026-12-26)
 
 Report where the checker drifts from the 2011 PTv2 proposal, and stop asking for `area=yes` on station ways. Breaking release.
