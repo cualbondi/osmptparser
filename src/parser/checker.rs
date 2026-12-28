@@ -255,17 +255,30 @@ fn tag<'a>(tags: &'a super::relation::Tags, key: &str) -> Option<&'a str> {
     tags.get(key).map(String::as_str)
 }
 
-/// meters from the node `p` to the segment between the nodes `a` and `b`
-fn segment_distance(p: &Node, a: &Node, b: &Node) -> f64 {
+/// meters to the east and to the north of the node `p` where another node is
+fn local_to(p: &Node) -> impl Fn(&Node) -> (f64, f64) {
     let radius = 6_371_000_f64;
     let scale = p.lat.to_radians().cos();
-    let local = |n: &Node| {
+    let (lat, lon) = (p.lat, p.lon);
+    move |n| {
         (
-            radius * (n.lon - p.lon).to_radians() * scale,
-            radius * (n.lat - p.lat).to_radians(),
+            radius * (n.lon - lon).to_radians() * scale,
+            radius * (n.lat - lat).to_radians(),
         )
-    };
-    let ((ax, ay), (bx, by)) = (local(a), local(b));
+    }
+}
+
+/// whether the segment between `a` and `b` is clearly further than `meters` from the origin,
+/// all of it to one side: true for most segments, and much faster than their distance
+fn is_far((ax, ay): (f64, f64), (bx, by): (f64, f64), meters: f64) -> bool {
+    // more than what rounding can change in the distance
+    let far = meters + 0.001;
+    let beyond = |a: f64, b: f64| (a > far && b > far) || (a < -far && b < -far);
+    beyond(ax, bx) || beyond(ay, by)
+}
+
+/// meters from the origin to the segment between `a` and `b`
+fn segment_distance((ax, ay): (f64, f64), (bx, by): (f64, f64)) -> f64 {
     let (dx, dy) = (bx - ax, by - ay);
     let length_sq = dx * dx + dy * dy;
     let t = if length_sq > 0.0 {
@@ -276,19 +289,10 @@ fn segment_distance(p: &Node, a: &Node, b: &Node) -> f64 {
     (ax + t * dx).hypot(ay + t * dy)
 }
 
-/// the nearest point of the segment between the nodes `a` and `b` to the node `p`:
+/// the nearest point of the segment between `a` and `b` to the origin:
 /// meters to it, how far along the segment it is (0 to 1), and which side of the
-/// segment `p` is on (positive on its left, negative on its right)
-fn locate(p: &Node, a: &Node, b: &Node) -> (f64, f64, f64) {
-    let radius = 6_371_000_f64;
-    let scale = p.lat.to_radians().cos();
-    let local = |n: &Node| {
-        (
-            radius * (n.lon - p.lon).to_radians() * scale,
-            radius * (n.lat - p.lat).to_radians(),
-        )
-    };
-    let ((ax, ay), (bx, by)) = (local(a), local(b));
+/// segment the origin is on (positive on its left, negative on its right)
+fn locate((ax, ay): (f64, f64), (bx, by): (f64, f64)) -> (f64, f64, f64) {
     let (dx, dy) = (bx - ax, by - ay);
     let length_sq = dx * dx + dy * dy;
     let along = if length_sq > 0.0 {
@@ -1118,13 +1122,17 @@ impl<'a> Route<'a> {
         if self.way_nodes.contains(&node.id) {
             return 0.0;
         }
+        let local = local_to(node);
         let mut nearest = f64::INFINITY;
         for way in &self.ways {
             if way.nodes.len() == 1 {
                 nearest = nearest.min(dist_haversine(node, &way.nodes[0]));
             }
             for step in way.nodes.windows(2) {
-                nearest = nearest.min(segment_distance(node, &step[0], &step[1]));
+                let (a, b) = (local(&step[0]), local(&step[1]));
+                if !is_far(a, b, nearest) {
+                    nearest = nearest.min(segment_distance(a, b));
+                }
                 if nearest <= within {
                     return nearest;
                 }
@@ -1531,16 +1539,18 @@ impl<'a> Route<'a> {
     /// (positive on the left). A path that goes and comes back along the same street
     /// without getting away from the node has a segment for each way, both as near
     fn passes(&self, path: &[&Node], node: &Node) -> Vec<(usize, f64, f64)> {
+        let local = local_to(node);
         let mut passes = Vec::new();
         let mut nearest = Vec::new();
         let mut nearest_m = f64::INFINITY;
         for (i, step) in path.windows(2).enumerate() {
-            let (distance, along, side) = locate(node, step[0], step[1]);
-            if distance > PLATFORM_NEAR_M {
+            let (a, b) = (local(step[0]), local(step[1]));
+            let located = (!is_far(a, b, PLATFORM_NEAR_M)).then(|| locate(a, b));
+            let Some((distance, along, side)) = located.filter(|l| l.0 <= PLATFORM_NEAR_M) else {
                 passes.append(&mut nearest);
                 nearest_m = f64::INFINITY;
                 continue;
-            }
+            };
             // the node where two ways meet is twice in the path: it has no sides
             if step[0].id == step[1].id {
                 continue;

@@ -102,6 +102,44 @@ type WayIdsSet = FxHashSet<u64>;
 #[cfg(not(target_arch = "wasm32"))]
 type NodeIdsSet = FxHashSet<u64>;
 
+/// Tells which ids are in a sorted slice. Asked for ids in increasing order, as they are in
+/// a pbf file, it moves through the slice instead of searching it: much faster than a set
+#[cfg(not(target_arch = "wasm32"))]
+struct SortedIds<'a> {
+    ids: &'a [u64],
+    /// the ids before this position are less than the last one asked for
+    at: usize,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl<'a> SortedIds<'a> {
+    fn new(ids: &'a [u64]) -> Self {
+        SortedIds { ids, at: 0 }
+    }
+
+    #[inline]
+    fn contains(&mut self, id: u64) -> bool {
+        if self.at > 0 && self.ids[self.at - 1] >= id {
+            self.at = 0;
+        }
+        if self.ids.get(self.at).is_some_and(|next| *next < id) {
+            self.advance(id);
+        }
+        self.ids.get(self.at) == Some(&id)
+    }
+
+    /// moves to the first id that is not less than `id`, in steps that double
+    fn advance(&mut self, id: u64) {
+        let mut step = 1;
+        while self.ids.get(self.at + step).is_some_and(|next| *next < id) {
+            self.at += step;
+            step *= 2;
+        }
+        let end = self.ids.len().min(self.at + step);
+        self.at += self.ids[self.at..end].partition_point(|next| *next < id);
+    }
+}
+
 /// One accepted value of a filter condition (the part after `=`, split by `,`)
 struct ConditionValue {
     /// whether this value was negated with a leading `!`
@@ -130,6 +168,8 @@ struct MessageRelations {
     linked: Vec<RelationData>,
     /// `route=*` of the `type=route` relations
     route_modes: FxHashMap<u64, Option<String>>,
+    /// what every blob has, by its position in the file: see `Parser::primitive_types`
+    blob_types: Vec<(usize, u8)>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -137,7 +177,7 @@ struct MessageRelations {
 struct MessageWays {
     ways: Vec<WayData>,
     relations_ways: FxHashMap<u64, WayData>,
-    node_ids: NodeIdsSet,
+    node_ids: Vec<u64>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -351,21 +391,36 @@ impl Parser {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
+    /// The types of primitives in a block, as bits: `1 << NODES`, `1 << WAYS`, `1 << RELATIONS`
+    fn primitive_types(data: &[u8]) -> u8 {
+        let groups = MessageIter::new(data).tag::<ParseValue>(2);
+        groups
+            .flat_map(MessageIter::from)
+            .fold(0, |types, message| match message.tag {
+                NODES | DENSE_NODES => types | 1 << NODES,
+                WAYS | RELATIONS => types | 1 << message.tag,
+                _ => types,
+            })
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     /// Streams `pbf_filename`, dispatching its blobs round-robin across `cpus` worker
-    /// threads. Each worker folds the blobs it receives into a per-worker `S` (starting
-    /// from `S::default()`) by calling `process` once per blob with the decompressed
-    /// bytes, and the per-worker states are returned for the caller to reduce.
+    /// threads, except the ones whose position in the file is not `wanted`. Each worker
+    /// folds the blobs it receives into a per-worker `S` (starting from `S::default()`) by
+    /// calling `process` once per blob with its position and its decompressed bytes, and
+    /// the per-worker states are returned for the caller to reduce.
     /// A blob that cannot be read is an error, whatever was read before it.
     /// `label` is only used for the progress line printed to stderr.
     fn collect_from_pbf<S, P>(
         label: &str,
         pbf_filename: &str,
         cpus: usize,
+        wanted: impl Fn(usize) -> bool,
         process: P,
     ) -> io::Result<Vec<S>>
     where
         S: Default + Send + 'static,
-        P: Fn(&mut S, &[u8]) + Send + Sync + Clone + 'static,
+        P: Fn(&mut S, usize, &[u8]) + Send + Sync + Clone + 'static,
     {
         progress!("START {} map, ", label);
 
@@ -374,15 +429,15 @@ impl Parser {
 
         let mut workers = Vec::with_capacity(cpus);
         for _ in 0..cpus {
-            let (req_tx, req_rx) = sync_channel::<Blob>(2);
+            let (req_tx, req_rx) = sync_channel::<(usize, Blob)>(2);
             let (res_tx, res_rx) = sync_channel::<io::Result<S>>(0);
             workers.push((req_tx, res_rx));
             let process = process.clone();
             thread::spawn(move || {
                 let mut state = Ok(S::default());
-                while let Ok(blob) = req_rx.recv() {
+                while let Ok((position, blob)) = req_rx.recv() {
                     state = state.and_then(|mut state| {
-                        process(&mut state, &blob::into_data(blob)?);
+                        process(&mut state, position, &blob::into_data(blob)?);
                         Ok(state)
                     });
                 }
@@ -392,11 +447,14 @@ impl Parser {
         }
 
         let mut w = 0;
-        for blob in blobs {
+        for (position, blob) in blobs.enumerate() {
             let blob = blob?;
+            if !wanted(position) {
+                continue;
+            }
             let req_tx = &workers[w].0;
             w = (w + 1) % cpus;
-            req_tx.send(blob).unwrap();
+            req_tx.send((position, blob)).unwrap();
         }
 
         progress!("reduce, ");
@@ -484,7 +542,9 @@ impl Parser {
         let mut nodes = FxHashMap::default() as FxHashMap<u64, NodeData>;
         let linked;
         let way_ids = Arc::new(RwLock::new(FxHashSet::default() as WayIdsSet));
-        let node_ids = Arc::new(RwLock::new(FxHashSet::default() as NodeIdsSet));
+        let mut node_ids = Vec::new() as Vec<u64>;
+        // the second and third pass over the file only decompress the blobs they need
+        let mut blob_types = Vec::new() as Vec<u8>;
         let filters_arc = Arc::new(Self::parse_filters(&filters));
 
         /*
@@ -496,7 +556,13 @@ impl Parser {
                 "Relations",
                 pbf_filename,
                 cpus,
-                move |state: &mut MessageRelations, data: &[u8]| {
+                |_| true,
+                move |state: &mut MessageRelations, position, data: &[u8]| {
+                    let types = Self::primitive_types(data);
+                    state.blob_types.push((position, types));
+                    if types & 1 << RELATIONS == 0 {
+                        return;
+                    }
                     let primitive_block = PrimitiveBlock::parse(data);
                     Self::for_each_primitive(&primitive_block, data, RELATIONS, |primitive| {
                         if let Primitive::Relation(relation) = primitive {
@@ -525,22 +591,25 @@ impl Parser {
             )?;
 
             // reduce / join all data from workers into one structure
-            let mut node_ids_write = node_ids.write().unwrap();
             let mut way_ids_write = way_ids.write().unwrap();
             let mut candidates = Vec::new();
             let mut route_modes = FxHashMap::default();
+            let blobs = worker_results.iter().map(|w| w.blob_types.len()).sum();
+            blob_types.resize(blobs, 0);
             for worker_data in worker_results {
+                for (position, types) in worker_data.blob_types {
+                    blob_types[position] = types;
+                }
                 relations.extend(worker_data.relations);
                 candidates.extend(worker_data.linked);
                 route_modes.extend(worker_data.route_modes);
-                node_ids_write.extend(worker_data.stop_ids);
+                node_ids.extend(worker_data.stop_ids);
                 way_ids_write.extend(worker_data.way_ids);
             }
             relations.sort_by_key(|r| r.id);
             linked = Linked::new(&relations, candidates, route_modes);
-            node_ids_write.extend(linked.node_ids());
+            node_ids.extend(linked.node_ids());
             way_ids_write.extend(linked.way_ids());
-            drop(node_ids_write);
             drop(way_ids_write);
             progress!("found {}\n", relations.len());
         }
@@ -555,16 +624,15 @@ impl Parser {
                 "Ways",
                 pbf_filename,
                 cpus,
-                move |state: &mut MessageWays, data: &[u8]| {
+                |position| blob_types[position] & 1 << WAYS != 0,
+                move |state: &mut MessageWays, _, data: &[u8]| {
                     let way_ids_read = way_ids_reader.read().unwrap();
                     let primitive_block = PrimitiveBlock::parse(data);
                     Self::for_each_primitive(&primitive_block, data, WAYS, |primitive| {
                         if let Primitive::Way(way) = primitive {
                             // relations_ways, collect ways that are part of relations previously found
                             if way_ids_read.contains(&way.id) {
-                                for node in way.refs() {
-                                    state.node_ids.insert(node as u64);
-                                }
+                                state.node_ids.extend(way.refs().map(|id| id as u64));
                                 state.relations_ways.insert(
                                     way.id,
                                     WayData {
@@ -600,9 +668,7 @@ impl Parser {
                                     nodes: way.refs().map(|id| id as u64).collect(),
                                 };
                                 if !wd.nodes.is_empty() {
-                                    for node in way.refs() {
-                                        state.node_ids.insert(node as u64);
-                                    }
+                                    state.node_ids.extend(way.refs().map(|id| id as u64));
                                     state.ways.push(wd);
                                 } else {
                                     // println!("WARNING: way has no nodes 'https://www.openstreetmap.org/way/{:?}'", way.id);
@@ -614,13 +680,13 @@ impl Parser {
             )?;
 
             // reduce / join all data from workers into one structure
-            let mut node_ids_write = node_ids.write().unwrap();
             for worker_data in worker_results {
                 ways.extend(worker_data.ways);
                 relations_ways.extend(worker_data.relations_ways);
-                node_ids_write.extend(worker_data.node_ids);
+                node_ids.extend(worker_data.node_ids);
             }
-            drop(node_ids_write);
+            node_ids.sort_unstable();
+            node_ids.dedup();
             ways.sort_by_key(|w| w.id);
             progress!(
                 "found {} for relations +{} new\n",
@@ -633,17 +699,19 @@ impl Parser {
             pbf nodes collect
         */
         {
-            let node_ids_reader = node_ids.clone();
+            let node_ids = Arc::new(node_ids);
+            nodes.reserve(node_ids.len());
             let worker_results = Self::collect_from_pbf(
                 "Nodes",
                 pbf_filename,
                 cpus,
-                move |state: &mut MessageNodes, data: &[u8]| {
-                    let node_ids_read = node_ids_reader.read().unwrap();
+                |position| blob_types[position] & 1 << NODES != 0,
+                move |state: &mut MessageNodes, _, data: &[u8]| {
+                    let mut wanted = SortedIds::new(&node_ids);
                     let primitive_block = PrimitiveBlock::parse(data);
                     Self::for_each_primitive(&primitive_block, data, NODES, |primitive| {
                         if let Primitive::Node(node) = primitive {
-                            if node_ids_read.contains(&node.id) {
+                            if wanted.contains(node.id) {
                                 state.nodes.insert(
                                     node.id,
                                     NodeData {
@@ -977,6 +1045,19 @@ mod tests {
     fn matches(filter: &str, tags: &[(&str, &str)]) -> bool {
         let conditions = Parser::parse_filters(filter);
         Parser::matches_conditions(|| tags.iter().copied(), &conditions)
+    }
+
+    #[test]
+    fn sorted_ids_are_found_in_any_order() {
+        let ids: Vec<u64> = (0..200).map(|i| i * i + 3).collect();
+        let mut asked: Vec<u64> = (0..40_100).collect();
+        asked.extend((0..40_100).rev().step_by(7));
+        asked.extend([5, 39_604, 3, 3, 0, u64::MAX, 4, 12]);
+        let mut sorted = SortedIds::new(&ids);
+        for id in asked {
+            assert_eq!(sorted.contains(id), ids.contains(&id), "{}", id);
+        }
+        assert!(!SortedIds::new(&[]).contains(1));
     }
 
     #[test]

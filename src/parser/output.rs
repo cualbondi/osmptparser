@@ -3,7 +3,7 @@ use std::io::{self, Write};
 
 use serde_json::{json, Value};
 
-use super::relation::PublicTransportSet;
+use super::relation::{Area, PublicTransportSet};
 
 /// How the objects of a `PublicTransportSet` are laid out
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -68,6 +68,52 @@ fn invalid_input(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
 
+/// Calls `write` with what `encode` gives for each index in `0..length`, in order. Encoding
+/// takes longer than checking and converting: it is done by `cpus` threads, in batches for
+/// the output to start soon and never to be all in memory
+fn encode_in_order<T: Send>(
+    length: usize,
+    cpus: usize,
+    encode: impl Fn(usize) -> T + Sync,
+    mut write: impl FnMut(T) -> io::Result<()>,
+) -> io::Result<()> {
+    if cpus <= 1 {
+        // no threads for one cpu: wasm has none to spawn
+        return (0..length).try_for_each(|index| write(encode(index)));
+    }
+    let encode = &encode;
+    let indexes: Vec<usize> = (0..length).collect();
+    for batch in indexes.chunks(cpus * 8) {
+        let encoded: Vec<T> = std::thread::scope(|scope| {
+            let threads: Vec<_> = batch
+                .chunks(8)
+                .map(|chunk| {
+                    scope.spawn(move || chunk.iter().map(|i| encode(*i)).collect::<Vec<_>>())
+                })
+                .collect();
+            let encoded = threads.into_iter().flat_map(|t| t.join().unwrap());
+            encoded.collect()
+        });
+        encoded.into_iter().try_for_each(&mut write)?;
+    }
+    Ok(())
+}
+
+/// Writes the areas that could be put together to `out`, as a JSON array of GeoJSON
+/// features, encoding with `cpus` threads
+pub fn write_areas<W: Write>(out: &mut W, areas: &[Area], cpus: usize) -> io::Result<()> {
+    let areas: Vec<&Area> = areas.iter().filter(|a| !a.geometry.is_empty()).collect();
+    writeln!(out, "[")?;
+    let mut first = true;
+    let encode = |index: usize| areas[index].to_geojson();
+    encode_in_order(areas.len(), cpus, encode, |json| {
+        let comma = if first { "" } else { ",\n" };
+        first = false;
+        write!(out, "{comma}  {json}")
+    })?;
+    writeln!(out, "\n]")
+}
+
 fn with_kind(mut json: Value, kind: &str) -> Value {
     json["kind"] = json!(kind);
     json
@@ -96,39 +142,16 @@ impl PublicTransportSet {
     }
 
     /// Calls `write` with the objects of the group `group`, in order, each one encoded by
-    /// `encode`. Encoding takes longer than checking and converting: it is done by `cpus`
-    /// threads, in batches for the output to start soon and never to be all in memory
+    /// `encode`: see `encode_in_order`
     fn encoded<T: Send>(
         &self,
         group: usize,
         cpus: usize,
         encode: &(impl Fn(Value) -> T + Sync),
-        mut write: impl FnMut(T) -> io::Result<()>,
+        write: impl FnMut(T) -> io::Result<()>,
     ) -> io::Result<()> {
-        let indexes: Vec<usize> = (0..self.len(group)).collect();
-        if cpus <= 1 {
-            // no threads for one cpu: wasm has none to spawn
-            return indexes
-                .into_iter()
-                .try_for_each(|index| write(encode(self.value(group, index))));
-        }
-        for batch in indexes.chunks(cpus * 8) {
-            let encoded: Vec<T> = std::thread::scope(|scope| {
-                let threads: Vec<_> = batch
-                    .chunks(8)
-                    .map(|chunk| {
-                        scope.spawn(move || {
-                            let values = chunk.iter().map(|index| self.value(group, *index));
-                            values.map(encode).collect::<Vec<_>>()
-                        })
-                    })
-                    .collect();
-                let encoded = threads.into_iter().flat_map(|t| t.join().unwrap());
-                encoded.collect()
-            });
-            encoded.into_iter().try_for_each(&mut write)?;
-        }
-        Ok(())
+        let encode = |index| encode(self.value(group, index));
+        encode_in_order(self.len(group), cpus, encode, write)
     }
 
     /// Writes the set to `out` in `layout` and `format`, encoding with `cpus` threads.

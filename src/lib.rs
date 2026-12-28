@@ -7,7 +7,7 @@ pub use parser::options::{
     CheckOptions, ConvertOptions, DriveBackSpurs, DrivingSide, JoinGaps, Options, RemoveWays,
     Workarounds,
 };
-pub use parser::output::{Format, Layout};
+pub use parser::output::{write_areas, Format, Layout};
 pub use parser::parse_status::ParseStatus;
 pub use parser::relation::is_itinerary_role;
 pub use parser::relation::Area;
