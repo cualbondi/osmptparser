@@ -9,6 +9,8 @@ Fix areas missing from the output, negated filters, false `platforms_side` issue
  - Fixed: a pbf that is empty, cut, not a pbf, or compressed with something other than zlib is an error. It gave empty or partial output, or a panic with bad zlib data.
  - Fixed: pbf blobs of unknown types are skipped, as the format asks. The first one ended the reading.
  - Fixed: the `lat_offset` and `lon_offset` of a pbf block are read as the format gives them, and a corrupt block no longer panics. `osm_pbf_iter` and `protobuf_iter` are now the cualbondi forks, which have the fixes.
+ - Changed: faster parsing, with the same output. Only the pbf blocks with ways or nodes are read again for them, node ids are looked up in order instead of in a set, the checker skips the segments that are clearly far from a node, and the areas are encoded with all the cpus.
+ - Added: `write_areas` writes the areas as the command line does.
 
 ## v7.0.0 (2026-12-26)
 

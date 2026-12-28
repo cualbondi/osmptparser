@@ -2,7 +2,7 @@ extern crate num_cpus;
 use osmptparser::Options;
 use osmptparser::Parser;
 use osmptparser::PublicTransportSet;
-use osmptparser::{Format, Layout};
+use osmptparser::{write_areas, Format, Layout};
 use std::io::Write;
 use structopt::StructOpt;
 
@@ -145,22 +145,12 @@ fn main() -> std::io::Result<()> {
             ));
         }
         let parser = Parser::new(input_filename, cpus, args.filter)?;
-        println!("[");
-        let mut first = true;
-        for area in parser.get_areas(args.gap.unwrap_or(150.0)) {
-            // the ones that could not be put together
-            if area.geometry.is_empty() {
-                continue;
-            }
-            if !first {
-                println!(",");
-            } else {
-                first = false;
-            }
-            print!("  {}", area.to_geojson());
-        }
-        println!();
-        println!("]");
+        let areas = parser.get_areas(args.gap.unwrap_or(150.0));
+        let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+        write_areas(&mut out, &areas, cpus)?;
+        out.flush()?;
+        // see above
+        std::mem::forget((parser, areas));
     }
     Ok(())
 }
