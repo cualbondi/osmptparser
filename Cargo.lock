@@ -740,7 +740,7 @@ checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 [[package]]
 name = "osm_pbf_iter"
 version = "0.3.0"
-source = "git+https://github.com/cualbondi/rust-osm-pbf-iter?rev=de9da936f35e362fc5e8acccc2c9756ab58e79ea#de9da936f35e362fc5e8acccc2c9756ab58e79ea"
+source = "git+https://github.com/cualbondi/rust-osm-pbf-iter?rev=4ca7e99be8253055df834e5edf67a80015943ca3#4ca7e99be8253055df834e5edf67a80015943ca3"
 dependencies = [
  "libdeflater",
  "protobuf_iter",
@@ -875,7 +875,7 @@ dependencies = [
 [[package]]
 name = "protobuf_iter"
 version = "0.1.3"
-source = "git+https://github.com/cualbondi/rust-protobuf-iter?rev=bc99f72bf2463d886cc1056dd4aa54c0f652ab0e#bc99f72bf2463d886cc1056dd4aa54c0f652ab0e"
+source = "git+https://github.com/cualbondi/rust-protobuf-iter?rev=1713a92fce5f395498bad3bc5fc791eba9bc3dde#1713a92fce5f395498bad3bc5fc791eba9bc3dde"
 
 [[package]]
 name = "quick-xml"

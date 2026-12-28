@@ -34,8 +34,8 @@ roxmltree = "0.21.3"
 # the pbf reader needs a C compiler for libdeflate and threads: not for wasm
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # forks with fixes not yet in astro/rust-osm-pbf-iter and astro/rust-protobuf-iter
-osm_pbf_iter = { git = "https://github.com/cualbondi/rust-osm-pbf-iter", rev = "de9da936f35e362fc5e8acccc2c9756ab58e79ea" }
-protobuf_iter = { git = "https://github.com/cualbondi/rust-protobuf-iter", rev = "bc99f72bf2463d886cc1056dd4aa54c0f652ab0e" }
+osm_pbf_iter = { git = "https://github.com/cualbondi/rust-osm-pbf-iter", rev = "4ca7e99be8253055df834e5edf67a80015943ca3" }
+protobuf_iter = { git = "https://github.com/cualbondi/rust-protobuf-iter", rev = "1713a92fce5f395498bad3bc5fc791eba9bc3dde" }
 rusqlite = { version = "0.32.1", features = ["bundled"], optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
