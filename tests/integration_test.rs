@@ -1177,3 +1177,68 @@ fn nameless_routes_are_parsed_and_missing_name_is_relaxed_info() {
         "skipped"
     );
 }
+
+/// runs the command line on `file`: whether it succeeded, what it printed and its errors
+fn run(file: &std::path::Path, args: &[&str]) -> (bool, String, String) {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_osmptparser"))
+        .arg(file)
+        .args(args)
+        .output()
+        .unwrap();
+    let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap();
+    (
+        output.status.success(),
+        text(output.stdout),
+        text(output.stderr),
+    )
+}
+
+#[test]
+fn the_command_line_prints_the_repaired_areas() {
+    // way 1 is a square with a gap of 111 m between its ends, way 2 is far from closed
+    let osm = r#"{"elements": [
+        {"type": "node", "id": 1, "lat": 0, "lon": 0},
+        {"type": "node", "id": 2, "lat": 0, "lon": 0.01},
+        {"type": "node", "id": 3, "lat": 0.01, "lon": 0.01},
+        {"type": "node", "id": 4, "lat": 0.001, "lon": 0},
+        {"type": "way", "id": 1, "nodes": [1, 2, 3, 4], "tags": {"natural": "beach"}},
+        {"type": "way", "id": 2, "nodes": [1, 2, 3], "tags": {"natural": "beach"}}
+    ]}"#;
+    let file = std::env::temp_dir().join(format!("osmptparser-{}-gap.json", std::process::id()));
+    std::fs::write(&file, osm).unwrap();
+    let areas = |gap: &str| {
+        let (success, out, _) = run(&file, &["-f", "natural=beach", "-g", gap]);
+        assert!(success);
+        let areas: Vec<serde_json::Value> = serde_json::from_str(&out).unwrap();
+        areas
+            .iter()
+            .map(|a| {
+                let properties = &a["properties"];
+                let code = properties["parse_status"]["code"].as_u64().unwrap();
+                (properties["id"].as_u64().unwrap(), code)
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(areas("150"), vec![(1, 102)]);
+    assert_eq!(areas("50"), vec![]);
+    std::fs::remove_file(&file).unwrap();
+}
+
+#[test]
+fn a_pbf_that_cannot_be_read_whole_is_an_error() {
+    let pbf = std::fs::read("tests/test.pbf").unwrap();
+    let file = std::env::temp_dir().join(format!("osmptparser-{}-cut.pbf", std::process::id()));
+    std::fs::write(&file, &pbf[..pbf.len() - 1]).unwrap();
+    for args in [["-p"].as_slice(), &["-f", "name"]] {
+        let (success, out, error) = run(&file, args);
+        assert!(!success);
+        assert_eq!(out, "");
+        assert!(
+            error.contains("the file ends in the middle of a blob"),
+            "{}",
+            error
+        );
+        assert!(!error.contains("panicked"), "{}", error);
+    }
+    std::fs::remove_file(&file).unwrap();
+}

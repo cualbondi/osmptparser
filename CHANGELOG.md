@@ -1,3 +1,14 @@
+## v7.1.1 (2026-12-28)
+
+Fix areas missing from the output, negated filters, false `platforms_side` issues and broken pbf files read as empty ones.
+
+ - Fixed: the command line prints the areas that needed a repair (ways reversed or out of order, gaps joined with `--gap`), with their `parse_status`. It only printed the ones with code 0.
+ - Fixed: `!key` in a filter excludes the elements that have the tag. It was ignored, also in the `!route_master` of `--filter-ptv2`.
+ - Fixed: `!key=value` in a filter no longer panics: it excludes the elements with that value.
+ - Fixed: `platforms_side` and `platforms_order` count both directions of a street driven out and back near a platform. They took one of them, by the rounding of the distances.
+ - Fixed: a pbf that is empty, cut, not a pbf, or compressed with something other than zlib is an error. It gave empty or partial output, or a panic with bad zlib data.
+ - Fixed: pbf blobs of unknown types are skipped, as the format asks. The first one ended the reading.
+
 ## v7.1.0 (2026-12-28)
 
 A `ref:*` identifies a stop area like `ref` does.

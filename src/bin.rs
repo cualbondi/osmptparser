@@ -1,6 +1,5 @@
 extern crate num_cpus;
 use osmptparser::Options;
-use osmptparser::ParseStatus;
 use osmptparser::Parser;
 use osmptparser::PublicTransportSet;
 use osmptparser::{Format, Layout};
@@ -20,6 +19,7 @@ struct Cli {
     /// Example values:
     /// - "natural=beach": only areas wich are beaches
     /// - "name&natural=beach": areas wich are beaches and have a name
+    /// - "natural=beach&!name": areas wich are beaches and do not have a name
     /// - "name&admin_level=1,2,3&boundary=administrative": administrative areas with name and level values of 1 or 2 or 3
     #[structopt(short = "f", long = "filter", default_value = "")]
     filter: String,
@@ -148,9 +148,7 @@ fn main() -> std::io::Result<()> {
         println!("[");
         let mut first = true;
         for area in parser.get_areas(args.gap.unwrap_or(150.0)) {
-            if area.parse_status != ParseStatus::Ok {
-                continue;
-            }
+            // the ones that could not be put together
             if area.geometry.is_empty() {
                 continue;
             }

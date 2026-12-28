@@ -749,10 +749,11 @@ dependencies = [
 
 [[package]]
 name = "osmptparser"
-version = "7.1.0"
+version = "7.1.1"
 dependencies = [
  "criterion",
  "crossbeam",
+ "libdeflater",
  "num_cpus",
  "osm_pbf_iter",
  "pprof",

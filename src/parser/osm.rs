@@ -21,7 +21,7 @@ struct Elements {
     relations: Vec<RelationData>,
 }
 
-fn invalid(message: String) -> io::Error {
+pub(super) fn invalid(message: String) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
