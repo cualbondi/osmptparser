@@ -29,11 +29,11 @@ use std::sync::Arc;
 
 #[cfg(not(target_arch = "wasm32"))]
 use osm_pbf_iter::{
-    delta::DeltaEncodedIter, Node as PbfNode, Primitive, PrimitiveBlock, Relation as PbfRelation,
+    DenseNodesParser, Node as PbfNode, Primitive, PrimitiveBlock, Relation as PbfRelation,
     RelationMemberType, Way as PbfWay,
 };
 #[cfg(not(target_arch = "wasm32"))]
-use protobuf_iter::{MessageIter, PackedIter, PackedVarint, ParseValue};
+use protobuf_iter::{MessageIter, ParseValue};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -334,9 +334,10 @@ impl Parser {
                 match (wanted, message.tag) {
                     (NODES, NODES) => each(Primitive::Node(PbfNode::parse(block, *message.value))),
                     (NODES, DENSE_NODES) => {
-                        Self::for_each_dense_node(block, *message.value, |node| {
-                            each(Primitive::Node(node))
-                        })
+                        // without their metadata: nothing reads it, and it takes as long to
+                        // decode as the nodes themselves
+                        DenseNodesParser::without_info(block, *message.value)
+                            .for_each(|node| each(Primitive::Node(node)))
                     }
                     (WAYS, WAYS) => each(Primitive::Way(PbfWay::parse(block, *message.value))),
                     (RELATIONS, RELATIONS) => each(Primitive::Relation(PbfRelation::parse(
@@ -346,43 +347,6 @@ impl Parser {
                     _ => (),
                 }
             }
-        }
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    /// Calls `each` with the nodes of a pbf `DenseNodes`, without their metadata: nothing
-    /// reads it, and `DenseNodesParser` spends as long decoding it as the nodes themselves
-    fn for_each_dense_node<'a>(
-        block: &'a PrimitiveBlock<'a>,
-        data: &'a [u8],
-        mut each: impl FnMut(PbfNode<'a>),
-    ) {
-        let field = |number: u32| {
-            let mut fields = MessageIter::new(data).tag::<ParseValue<'a>>(number);
-            fields.next().unwrap_or(ParseValue::LengthDelimited(&[]))
-        };
-        let ids = DeltaEncodedIter::<PackedVarint, i64>::new(field(1));
-        let lats = DeltaEncodedIter::<PackedVarint, i64>::new(field(8));
-        let lons = DeltaEncodedIter::<PackedVarint, i64>::new(field(9));
-        // the indexes in the stringtable of the key and value of each tag, with a 0 after
-        // the ones of each node; empty when no node has tags
-        let mut keys_vals = PackedIter::<PackedVarint, u32>::from(field(10));
-        for ((id, lat), lon) in ids.zip(lats).zip(lons) {
-            let mut tags = Vec::new();
-            while let Some(key) = keys_vals.next().filter(|key| *key != 0) {
-                let value = keys_vals.next().unwrap_or(0);
-                tags.push((
-                    block.stringtable[key as usize],
-                    block.stringtable[value as usize],
-                ));
-            }
-            each(PbfNode {
-                id: id as u64,
-                lat: block.convert_lat(lat),
-                lon: block.convert_lon(lon),
-                info: None,
-                tags,
-            });
         }
     }
 
@@ -406,7 +370,7 @@ impl Parser {
         progress!("START {} map, ", label);
 
         let f = File::open(pbf_filename)?;
-        let blobs = Blobs::new(BufReader::new(f));
+        let blobs = Blobs::new(BufReader::new(f))?;
 
         let mut workers = Vec::with_capacity(cpus);
         for _ in 0..cpus {
@@ -418,7 +382,7 @@ impl Parser {
                 let mut state = Ok(S::default());
                 while let Ok(blob) = req_rx.recv() {
                     state = state.and_then(|mut state| {
-                        process(&mut state, &blob.into_data()?);
+                        process(&mut state, &blob::into_data(blob)?);
                         Ok(state)
                     });
                 }

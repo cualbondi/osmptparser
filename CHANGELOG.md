@@ -8,6 +8,7 @@ Fix areas missing from the output, negated filters, false `platforms_side` issue
  - Fixed: `platforms_side` and `platforms_order` count both directions of a street driven out and back near a platform. They took one of them, by the rounding of the distances.
  - Fixed: a pbf that is empty, cut, not a pbf, or compressed with something other than zlib is an error. It gave empty or partial output, or a panic with bad zlib data.
  - Fixed: pbf blobs of unknown types are skipped, as the format asks. The first one ended the reading.
+ - Fixed: the `lat_offset` and `lon_offset` of a pbf block are read as the format gives them, and a corrupt block no longer panics. `osm_pbf_iter` and `protobuf_iter` are now the cualbondi forks, which have the fixes.
 
 ## v7.0.0 (2026-12-26)
 
