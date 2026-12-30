@@ -1,4 +1,4 @@
-## v7.2.0 (unreleased)
+## v7.2.0 (2026-12-30)
 
 A roundabout listed whole is driven from its entry to its exit.
 
