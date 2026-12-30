@@ -318,7 +318,7 @@ pub fn stop_area(area: &StopArea, members: &[StopAreaMember], strict_2011: bool)
 fn stop_area_role(member: &StopAreaMember) -> Option<Issue> {
     let role = member.member.role.as_str();
     let (osm_type, id) = (member.member.osm_type.as_str(), member.member.id);
-    let (expected, message) = if !matches!(role, "" | "stop" | "platform") {
+    let (expected, message) = if !matches!(role, "" | "stop" | "platform" | "entrance") {
         let message =
             format!("{osm_type} {id} has the role \"{role}\": it is not a role of a stop area");
         (None, message)

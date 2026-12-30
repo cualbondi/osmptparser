@@ -1,3 +1,9 @@
+## v7.3.0 (2026-12-30)
+
+Accept `entrance` as a valid role on `stop_area` members.
+
+ - Changed: `member_roles` on `public_transport=stop_area` relations accepts `entrance` alongside `stop`, `platform`, and the empty role.
+
 ## v7.2.0 (2026-12-30)
 
 A roundabout listed whole is driven from its entry to its exit.
