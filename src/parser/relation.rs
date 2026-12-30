@@ -3746,4 +3746,56 @@ mod tests {
         let (lines, _) = relation_with_ways(ways).convert(&Workarounds::default());
         assert_eq!(ids(&lines[0]), vec![1, 2, 11, 5, 12, 2, 7]);
     }
+
+    /// `through_roundabout`, plus 11 -> 8 off the roundabout and 8 -> 7,
+    /// listed in the order of `order`
+    fn round_trip_through_roundabout(start: usize, order: &[u64]) -> Vec<Way> {
+        let mut ways = through_roundabout(start);
+        ways.push(way(30, vec![n(11, 0.0005, 0.0105), n(8, 0.005, 0.02)]));
+        ways.push(way(40, vec![n(8, 0.005, 0.02), n(7, 0.01, 0.01)]));
+        let by_id = |id: &u64| ways.iter().find(|w| w.id == *id).unwrap().clone();
+        order.iter().map(by_id).collect()
+    }
+
+    #[test]
+    fn convert_drives_each_pass_through_a_roundabout_from_its_own_entry_to_its_own_exit() {
+        // out by one street, back by the same one: half the roundabout each time
+        for start in 0..4 {
+            let ways = round_trip_through_roundabout(start, &[10, 50, 20, 20, 50, 10]);
+            let (lines, report) = relation_with_ways(ways).convert(&Workarounds::default());
+            assert_eq!(lines.len(), 1);
+            assert_eq!(
+                ids(&lines[0]),
+                vec![1, 2, 11, 5, 7, 5, 12, 2, 1],
+                "start {}",
+                start
+            );
+            assert!(report.issues.is_empty(), "start {}", start);
+        }
+    }
+
+    #[test]
+    fn convert_leaves_a_roundabout_by_one_street_and_comes_back_by_another() {
+        // 11 comes before 5 on the roundabout: out by the first exit, back by the second
+        // or out by the second and back by the first, most of the way round
+        let cases: [(&[u64], &[u64]); 2] = [
+            (
+                &[10, 50, 30, 40, 20, 50, 10],
+                &[1, 2, 11, 8, 7, 5, 12, 2, 1],
+            ),
+            (
+                &[10, 50, 20, 40, 30, 50, 10],
+                &[1, 2, 11, 5, 7, 8, 11, 5, 12, 2, 1],
+            ),
+        ];
+        for (order, expected) in cases {
+            for start in 0..4 {
+                let ways = round_trip_through_roundabout(start, order);
+                let (lines, report) = relation_with_ways(ways).convert(&Workarounds::default());
+                assert_eq!(lines.len(), 1);
+                assert_eq!(ids(&lines[0]), expected.to_vec(), "start {}", start);
+                assert!(report.issues.is_empty(), "start {}", start);
+            }
+        }
+    }
 }
