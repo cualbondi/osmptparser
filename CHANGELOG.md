@@ -1,3 +1,7 @@
+## v7.2.0
+
+Upgrade to [osmptparser v7.2.0](https://github.com/cualbondi/osmptparser/blob/master/CHANGELOG.md): a roundabout listed whole in a route is driven only from the node the route enters it by to the node it leaves it by, with no gap joined. New workaround `cut_roundabouts` and converter check `roundabouts_cut`, a warning for each time the route goes through such a roundabout.
+
 ## v7.1.0
 
 Upgrade to [osmptparser v7.1.0](https://github.com/cualbondi/osmptparser/blob/master/CHANGELOG.md): `recommended_tags` of stop areas accepts any `ref:*` (like `ref:IFOPT`) as the `ref`, except with `strict_2011`.
