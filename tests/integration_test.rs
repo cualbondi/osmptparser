@@ -1230,6 +1230,7 @@ fn stop_area_accepts_entrance_role() {
     let area_issues = issues(&set.stop_areas[0].checker);
     assert!(
         area_issues.is_empty(),
-        "expected no stop_area issues, got {area_issues:?}"
+        "expected no stop_area issues, got {:?}",
+        area_issues
     );
 }
