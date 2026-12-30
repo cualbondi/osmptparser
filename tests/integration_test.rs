@@ -256,20 +256,28 @@ fn get_public_transports_drives_a_stem_listed_once_out_and_back() {
 }
 
 #[test]
-fn get_public_transports_keeps_the_shorter_jumps_when_splicing_a_loop_still_joins_gaps() {
-    // r5401980 (bus, line 40, Donostia) version 55: its roundabouts splice in,
-    // but the spliced line jumps two 360 m gaps the listed order does not
-    let parser = ptv2("tests/r5401980.pbf", 1, 500.0);
+fn get_public_transports_drives_roundabouts_listed_whole_from_entry_to_exit() {
+    // r5401980 (bus, line 40, Donostia) version 55: its roundabouts are listed
+    // whole, each one way. Only the arc from the entry to the exit is driven,
+    // with no gap to join, and each one is reported as cut
+    let parser = ptv2("tests/r5401980.pbf", 1, 0.0);
     let pts = parser.get_public_transports();
     assert_eq!(pts.len(), 1);
     assert_eq!(pts[0].id, 5401980);
-    assert_eq!(v4_code(&pts[0]), 102);
+    assert_eq!(v4_code(&pts[0]), 0);
+    let converter = pts[0].converter.as_ref().unwrap();
+    assert_eq!(status(converter, "roundabouts_cut"), Status::Warning);
+    let cut = converter.issues_of("roundabouts_cut").count();
+    assert_eq!(cut, 6);
+    assert_eq!(converter.issues.len(), cut);
     assert_eq!(pts[0].geometry.len(), 1);
+    assert_eq!(pts[0].geometry[0].len(), 822);
 }
 
 #[test]
 fn default_options_give_the_geometry_and_status_of_v4_3_1() {
     // tests/v4.3.1.json: what v4.3.1 gave for every fixture with `--gap 150`
+    // (r5401980 is left out: v4.3.1 went all the way round its roundabouts)
     let expected = std::fs::read_to_string("tests/v4.3.1.json").unwrap();
     let expected: serde_json::Value = serde_json::from_str(&expected).unwrap();
     let mut routes = 0;
@@ -299,7 +307,7 @@ fn default_options_give_the_geometry_and_status_of_v4_3_1() {
             routes += 1;
         }
     }
-    assert_eq!(routes, 9);
+    assert_eq!(routes, 8);
 }
 
 #[test]
@@ -392,6 +400,7 @@ fn converter_reports_the_workarounds_it_needed() {
         code(106),
         None,
         None,
+        None,
         code(501),
     ];
 
@@ -411,7 +420,7 @@ fn converter_reports_the_workarounds_it_needed() {
     assert!(removed[0].bbox.is_some());
 
     // gaps are joined: one issue per gap, with the node on each side
-    let pts = ptv2("tests/r5401980.pbf", 1, 500.0).get_public_transports();
+    let pts = ptv2("tests/test.pbf", 1, 500.0).get_public_transports();
     let converter = pts[0].converter.as_ref().unwrap();
     assert_eq!(status(converter, "gaps_joined"), Status::Warning);
     let gaps: Vec<_> = converter.issues_of("gaps_joined").collect();
@@ -501,8 +510,8 @@ fn a_workaround_switched_off_is_skipped_and_not_used() {
     let converter = pt.converter.as_ref().unwrap();
     assert_eq!(status(converter, "duplicates_removed"), disabled);
 
-    // r5401980 needs gaps joined
-    let pt = convert("tests/r5401980.pbf", r#"{"join_gaps": false}"#);
+    // r85965 of test.pbf needs gaps joined
+    let pt = convert("tests/test.pbf", r#"{"join_gaps": false}"#);
     let converter = pt.converter.as_ref().unwrap();
     assert_eq!(status(converter, "gaps_joined"), disabled);
     assert_eq!(status(converter, "broken"), Status::Error);
@@ -545,7 +554,7 @@ fn check_and_convert_can_be_switched_off() {
     );
     assert_eq!(
         properties["converter"]["checks"].as_array().unwrap().len(),
-        8
+        9
     );
     assert_eq!(json["features"][0]["geometry"]["type"], "LineString");
     let issue = &properties["checker"]["issues"][0];

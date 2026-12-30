@@ -176,7 +176,8 @@ For every public transport route two independent reports come next to the geomet
       "remove_ways": { "max_length_share": 0.02, "max_components": 2 },
       "remove_duplicates": true,
       "splice_loops": true,
-      "drive_back_spurs": { "max_length_share": 0.25 }
+      "drive_back_spurs": { "max_length_share": 0.25 },
+      "cut_roundabouts": true
     }
   },
   "layout": "grouped",
@@ -201,6 +202,7 @@ The same rules at every level: a key that is omitted or `true` is on with its de
 | `remove_duplicates` | |
 | `splice_loops` | |
 | `drive_back_spurs` | `max_length_share`: share of the route length that may be driven back |
+| `cut_roundabouts` | |
 
 ### Output
 
@@ -384,6 +386,8 @@ Stop area group (not in the proposal: always `custom` and `info`):
 
 A warning for each workaround that was applied, an error only when no line could be built (the coordinates are then empty). A workaround that is off is `skipped` with reason `disabled`.
 
+A closed one-way way (a roundabout, `junction=roundabout` or `junction=circular`) listed whole is cut (`cut_roundabouts`): the line follows it in its direction from the node where the route enters it to the node where the route leaves it, with no gap to join. A route that goes through it twice gets one cut for each time. The entry and the exit are the nodes where the ways listed before and after it end, or the two nodes where other ways end on it when those do not touch it.
+
 | Check | v4 code | Issues |
 |---|---|---|
 | `sorted` | 101 | one |
@@ -393,9 +397,10 @@ A warning for each workaround that was applied, an error only when no line could
 | `duplicates_removed` | 106 | one: the ways listed more than once |
 | `loops_spliced` | was 101 | one per loop: its ways |
 | `spurs_driven_back` | was 101 | one per spur: its ways, `data.length_m` |
+| `roundabouts_cut` | | one per time the route goes through a roundabout listed whole: the way, the entry node and the exit node, `data.entry_node`, `data.exit_node` |
 | `broken` | 501 | one, `data.components`: number of disconnected groups |
 
-v4 code 0 is every converter check `ok`; v4 code 103 is `sorted` and `gaps_joined` both `warning`.
+v4 code 0 is every converter check but `roundabouts_cut` `ok`; v4 code 103 is `sorted` and `gaps_joined` both `warning`.
 
 ## Benchmark
 
