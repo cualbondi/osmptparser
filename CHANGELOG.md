@@ -1,3 +1,9 @@
+## v7.2.0 (unreleased)
+
+A roundabout listed whole is driven from its entry to its exit.
+
+ - Fixed: a closed one-way way (a roundabout) listed whole in a route is followed in its direction from the node where the route enters it to the node where it leaves it. Before, the line went all the way round it and joined a gap to the exit (`gaps_joined`, `loops_spliced`), sometimes against the roundabout, or was `broken` when the gap was too long.
+
 ## v7.1.0 (2026-12-28)
 
 A `ref:*` identifies a stop area like `ref` does.

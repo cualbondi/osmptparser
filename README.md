@@ -384,6 +384,8 @@ Stop area group (not in the proposal: always `custom` and `info`):
 
 A warning for each workaround that was applied, an error only when no line could be built (the coordinates are then empty). A workaround that is off is `skipped` with reason `disabled`.
 
+A closed one-way way (a roundabout, `junction=roundabout` or `junction=circular`) listed whole is not a workaround: the line follows it in its direction from the node where the route enters it to the node where the route leaves it, and nothing is reported. The entry and the exit are the nodes where the ways listed before and after it end, or the two nodes where other ways end on it when those do not touch it.
+
 | Check | v4 code | Issues |
 |---|---|---|
 | `sorted` | 101 | one |

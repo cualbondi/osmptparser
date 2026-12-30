@@ -797,6 +797,103 @@ fn convert_ways(
     workarounds: &Workarounds,
     oneway: &HashSet<(u64, u64)>,
 ) -> Line {
+    // a roundabout listed whole is driven from its entry to its exit only. The
+    // route may be listed from its last way to its first, which swaps the entry
+    // and the exit: keep the cut that drives less one-way length the wrong way
+    let mut best: Option<(f64, Line)> = None;
+    for reversed in [false, true] {
+        let Some(cut) = cut_roundabouts(ways, oneway, reversed) else {
+            break;
+        };
+        let line = convert_whole_ways(&cut, workarounds, oneway);
+        if line.is_broken() {
+            continue;
+        }
+        let (along, against) = oneway_lengths(&line.ways, oneway);
+        let wrong = along.min(against);
+        if best.as_ref().is_none_or(|(w, _)| wrong < *w) {
+            best = Some((wrong, line));
+        }
+        if wrong == 0.0 {
+            break;
+        }
+    }
+    match best {
+        Some((_, line)) => line,
+        None => convert_whole_ways(ways, workarounds, oneway),
+    }
+}
+
+/// `ways` with every closed one-way way (a roundabout) cut down to the arc the
+/// route drives: in the direction of the roundabout, from the node where the way
+/// listed before it ends to the node where the way listed after it ends (the
+/// other way round when `reversed`). When those do not touch it, the two nodes
+/// where other ways end on it are used. A roundabout with no such pair of nodes
+/// (the route starts on it, or turns around it) is left whole. `None` when no
+/// way is cut
+fn cut_roundabouts(
+    ways: &[Vec<Node>],
+    oneway: &HashSet<(u64, u64)>,
+    reversed: bool,
+) -> Option<Vec<Vec<Node>>> {
+    let mut cut: Option<Vec<Vec<Node>>> = None;
+    for (i, way) in ways.iter().enumerate() {
+        if !is_closed(way) {
+            continue;
+        }
+        let mut ring = way[..way.len() - 1].to_vec();
+        if oneway.contains(&(way[1].id, way[0].id)) {
+            ring.reverse();
+        } else if !oneway.contains(&(way[0].id, way[1].id)) {
+            continue;
+        }
+        // where on the ring another way connects to it: at one of its end nodes,
+        // or at any node when it is closed too
+        let touch = |other: &Vec<Node>| {
+            let ends = if is_closed(other) {
+                &other[..]
+            } else {
+                &[other[0].clone(), other[other.len() - 1].clone()][..]
+            };
+            ring.iter().position(|node| ends.contains(node))
+        };
+        let before = i.checked_sub(1).and_then(|j| touch(&ways[j]));
+        let after = ways.get(i + 1).and_then(touch);
+        let (mut entry, mut exit) = match (before, after) {
+            (Some(entry), Some(exit)) => (entry, exit),
+            _ => {
+                let mut touched: Vec<usize> = Vec::new();
+                let others = (0..ways.len()).filter(|&j| j != i && ways[j] != *way);
+                for at in others.filter_map(|j| touch(&ways[j])) {
+                    if !touched.contains(&at) {
+                        touched.push(at);
+                    }
+                }
+                match touched[..] {
+                    [entry, exit] => (entry, exit),
+                    _ => continue,
+                }
+            }
+        };
+        if reversed {
+            std::mem::swap(&mut entry, &mut exit);
+        }
+        if entry == exit {
+            continue;
+        }
+        ring.rotate_left(entry);
+        ring.truncate((exit + ring.len() - entry) % ring.len() + 1);
+        cut.get_or_insert_with(|| ways.to_vec())[i] = ring;
+    }
+    cut
+}
+
+/// `convert_ways` driving every way from one end to the other
+fn convert_whole_ways(
+    ways: &Vec<Vec<Node>>,
+    workarounds: &Workarounds,
+    oneway: &HashSet<(u64, u64)>,
+) -> Line {
     let tolerance = workarounds.max_gap_m();
     let line = flatten_all_ways(ways, workarounds, oneway);
     if !line.is_broken() {
@@ -1838,6 +1935,15 @@ impl Way {
 /// the listed direction, or pick one arbitrarily, and the streets tell which way
 /// the vehicle really goes
 fn orient_by_oneway(f_ways: &mut Vec<Vec<Node>>, legal: &HashSet<(u64, u64)>) {
+    let (along, against) = oneway_lengths(f_ways, legal);
+    if against > along {
+        f_ways.reverse();
+        f_ways.iter_mut().for_each(|line| line.reverse());
+    }
+}
+
+/// the one-way length of `f_ways` travelled along the `legal` steps, and against them
+fn oneway_lengths(f_ways: &[Vec<Node>], legal: &HashSet<(u64, u64)>) -> (f64, f64) {
     let (mut along, mut against) = (0.0, 0.0);
     for w in f_ways.iter().flat_map(|line| line.windows(2)) {
         if legal.contains(&(w[0].id, w[1].id)) {
@@ -1846,10 +1952,7 @@ fn orient_by_oneway(f_ways: &mut Vec<Vec<Node>>, legal: &HashSet<(u64, u64)>) {
             against += dist_haversine(&w[0], &w[1]);
         }
     }
-    if against > along {
-        f_ways.reverse();
-        f_ways.iter_mut().for_each(|line| line.reverse());
-    }
+    (along, against)
 }
 
 /// When the flattened route is a single closed loop, rotate it so it starts at the
@@ -3574,5 +3677,73 @@ mod tests {
         assert_eq!(lines.len(), 1);
         assert_eq!(lines[0].first().unwrap().id, 1);
         assert_eq!(way_order, vec![101, 102, 103, 104, 105, 201, 202, 203]);
+    }
+
+    /// 1 -> 2, a roundabout 2 -> 11 -> 5 -> 12 -> 2 whose way starts at its
+    /// node number `start`, and 5 -> 7
+    fn through_roundabout(start: usize) -> Vec<Way> {
+        let ring = [
+            n(2, 0.0, 0.01),
+            n(11, 0.0005, 0.0105),
+            n(5, 0.001, 0.01),
+            n(12, 0.0005, 0.0095),
+        ];
+        let mut nodes: Vec<Node> = (0..5).map(|k| ring[(start + k) % 4].clone()).collect();
+        nodes[4] = nodes[0].clone();
+        vec![
+            way(10, vec![n(1, -0.01, 0.01), n(2, 0.0, 0.01)]),
+            way_tagged(50, &[("junction", "roundabout")], nodes),
+            way(20, vec![n(5, 0.001, 0.01), n(7, 0.01, 0.01)]),
+        ]
+    }
+
+    #[test]
+    fn convert_drives_a_roundabout_listed_whole_from_its_entry_to_its_exit() {
+        for start in 0..4 {
+            let r = relation_with_ways(through_roundabout(start));
+            let (lines, way_order, report) = r.convert_with_order(&Workarounds::default());
+            assert_eq!(lines.len(), 1);
+            assert_eq!(ids(&lines[0]), vec![1, 2, 11, 5, 7], "start {}", start);
+            assert_eq!(way_order, vec![10, 50, 20]);
+            assert!(report.issues.is_empty(), "start {}", start);
+        }
+    }
+
+    #[test]
+    fn convert_drives_a_roundabout_the_same_way_when_the_route_is_listed_backwards() {
+        // nothing else is one-way: the route goes 7 -> 1, round the other half
+        for start in 0..4 {
+            let mut ways = through_roundabout(start);
+            ways.reverse();
+            let (lines, _) = relation_with_ways(ways).convert(&Workarounds::default());
+            assert_eq!(ids(&lines[0]), vec![7, 5, 12, 2, 1], "start {}", start);
+        }
+    }
+
+    #[test]
+    fn convert_takes_the_direction_of_a_roundabout_from_the_other_one_way_streets() {
+        // listed 7 -> 1, but 1 -> 2 is one-way and longer than the roundabout
+        let mut ways = through_roundabout(1);
+        ways[0] = way_tagged(10, &[("oneway", "yes")], ways[0].nodes.clone());
+        ways.reverse();
+        let (lines, report) = relation_with_ways(ways).convert(&Workarounds::default());
+        assert_eq!(ids(&lines[0]), vec![1, 2, 11, 5, 7]);
+        assert!(report.issues.is_empty());
+    }
+
+    #[test]
+    fn convert_cuts_a_roundabout_whose_neighbours_are_listed_elsewhere() {
+        let mut ways = through_roundabout(3);
+        ways.swap(0, 1);
+        let (lines, _) = relation_with_ways(ways).convert(&Workarounds::default());
+        assert_eq!(ids(&lines[0]), vec![1, 2, 11, 5, 7]);
+    }
+
+    #[test]
+    fn convert_goes_all_the_way_round_a_roundabout_the_route_turns_around_on() {
+        let mut ways = through_roundabout(0);
+        ways[2] = way(20, vec![n(2, 0.0, 0.01), n(7, 0.0, 0.02)]);
+        let (lines, _) = relation_with_ways(ways).convert(&Workarounds::default());
+        assert_eq!(ids(&lines[0]), vec![1, 2, 11, 5, 12, 2, 7]);
     }
 }
