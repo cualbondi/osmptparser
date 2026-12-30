@@ -23,11 +23,10 @@ jobs:
       run: |
         set -e
         TAG="${GITHUB_REF_NAME#v}"
+        BASE="${TAG%%.post*}"
         grep -qx "version = \"${TAG}\"" pyosmptparser/pyproject.toml
-        if [[ "${TAG}" != *.post* ]]; then
-          grep -qx "version = \"${TAG}\"" Cargo.toml
-          grep -qx "version = \"${TAG}\"" pyosmptparser/Cargo.toml
-        fi
+        grep -qx "version = \"${BASE}\"" Cargo.toml
+        grep -qx "version = \"${BASE}\"" pyosmptparser/Cargo.toml
 
   crates:
     runs-on: ubuntu-latest
