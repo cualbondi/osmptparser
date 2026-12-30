@@ -106,15 +106,15 @@ pyosmptparser.Parser.new_ptv2('file.pbf', num_threads=4)      # default: all cpu
 
 A missing or unreadable file raises `FileNotFoundError` / `OSError`. Set `OSMSM_VERBOSE=1` to get the parser's progress log on stderr.
 
-See [test_pyosmptparser.py](/test_pyosmptparser.py) for a complete example. `areas.pbf` is a copy of osmptparser's `tests/areas.pbf` fixture.
+See [test_pyosmptparser.py](test_pyosmptparser.py) for a complete example.
 
 ## Develop
 
 Needs a stable Rust toolchain (https://rustup.rs) and Python >= 3.9.
 
 ```
-git clone git@github.com:cualbondi/pyosmptparser.git
-cd pyosmptparser
+git clone git@github.com:cualbondi/osmptparser.git
+cd osmptparser/pyosmptparser
 python3 -m venv .venv
 source .venv/bin/activate
 pip install maturin pytest
@@ -124,18 +124,16 @@ maturin develop --release
 pytest
 
 # rust lint, same as CI
-cargo fmt -- --check && cargo clippy --all-targets -- -D warnings
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings -A clippy::ptr-arg
 
 # build a wheel + sdist into dist/
 maturin build --release --sdist --out dist
 ```
 
-To use a local checkout of the Rust library, point the dependency at it in `Cargo.toml` (`osmptparser = { path = "../osmptparser" }`).
-
 ## Release
 
-1. The version is the one of the `osmptparser` crate it wraps. For a new `osmptparser` release, bump `version` and `osmptparser` in `Cargo.toml` and set the same `version` in `pyproject.toml`. For a release that only changes the bindings, keep `Cargo.toml` and add a post-release in `pyproject.toml` (`7.2.0.post1`); `pyosmptparser.__version__` stays the wrapped version. Update `CHANGELOG.md`, commit.
-2. Tag and push: `git tag v3.0.0 && git push origin master v3.0.0`.
-3. The [CI workflow](.github/workflows/CI.yml) builds all wheels and the sdist, runs the tests, and publishes to PyPI through [trusted publishing](https://docs.pypi.org/trusted-publishers/) (one-time setup on PyPI: owner `cualbondi`, repository `pyosmptparser`, workflow `CI.yml`, environment `pypi`).
+1. The version is the one of the `osmptparser` crate it wraps. For a new `osmptparser` release, bump `version` in root `Cargo.toml`, `pyosmptparser/Cargo.toml`, and `pyosmptparser/pyproject.toml`. For a release that only changes the bindings, keep both `Cargo.toml` files untouched and add a post-release in `pyosmptparser/pyproject.toml` (`7.2.0.post1`); `pyosmptparser.__version__` stays the wrapped version. Update `CHANGELOG.md`, commit.
+2. Tag and push: `git tag -a v7.3.0 -m v7.3.0 && git push origin master v7.3.0` (or `v7.2.0.post1` for a bindings-only release).
+3. The [Publish workflow](../.github/workflows/publish.yml) builds all wheels and the sdist, runs the tests, and publishes to crates.io, npm, and PyPI through trusted publishing (skipping crates.io and npm for `.post` tags).
 
 Manual alternative: `maturin publish` with a PyPI token (`MATURIN_PYPI_TOKEN`).

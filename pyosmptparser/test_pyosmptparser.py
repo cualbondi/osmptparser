@@ -1,8 +1,15 @@
 #!/usr/bin/env python3
 
+from pathlib import Path
+
 import pyosmptparser
 
 import pytest
+
+HERE = Path(__file__).resolve().parent
+TEST_PBF = str(HERE / 'test.pbf')
+AREAS_PBF = str(HERE.parent / 'tests' / 'areas.pbf')
+LINKED_PBF = str(HERE.parent / 'tests' / 'linked.pbf')
 
 
 def test_version():
@@ -18,7 +25,7 @@ def _warnings(report):
 
 
 def test_it_works():
-    p = pyosmptparser.Parser.new_ptv2('test.pbf')
+    p = pyosmptparser.Parser.new_ptv2(TEST_PBF)
     pts = p.get_public_transports()
 
     pt1 = [p for p in pts if p.id == 85965][0]
@@ -40,14 +47,14 @@ def test_it_works():
     assert -80.5 < lon < -79.5 and -2.5 < lat < -1.5
 
     options = {'convert': {'workarounds': {'join_gaps': {'max_gap_m': 1500}}}}
-    pts = pyosmptparser.Parser.new_ptv2('test.pbf', options=options).get_public_transports()
+    pts = pyosmptparser.Parser.new_ptv2(TEST_PBF, options=options).get_public_transports()
     pt1 = [p for p in pts if p.id == 85965][0]
     assert len(pt1.geometry) > 0
     assert _warnings(pt1.converter) == ['gaps_joined']
 
 
 def test_stops_keep_member_order_and_tags():
-    p = pyosmptparser.Parser.new_ptv2('test.pbf')
+    p = pyosmptparser.Parser.new_ptv2(TEST_PBF)
     pt = [p for p in p.get_public_transports() if p.id == 85965][0]
     assert len(pt.stops) > 10
     first = pt.stops[0]
@@ -58,10 +65,10 @@ def test_stops_keep_member_order_and_tags():
 
 
 def test_num_threads_and_generic_filter():
-    pts = pyosmptparser.Parser.new_ptv2('test.pbf', 1).get_public_transports()
+    pts = pyosmptparser.Parser.new_ptv2(TEST_PBF, 1).get_public_transports()
     assert {pt.id for pt in pts} == {85965, 2030162}
 
-    pts = pyosmptparser.Parser('test.pbf', 'route=bus', num_threads=2).get_public_transports()
+    pts = pyosmptparser.Parser(TEST_PBF, 'route=bus', num_threads=2).get_public_transports()
     assert [pt.id for pt in pts] == [2030162]
 
 
@@ -80,7 +87,7 @@ def _has_point(ring, lon, lat):
 
 def test_get_areas_builds_multipolygons():
     # areas.pbf: hand made admin areas, see tests/areas.osm in osmptparser
-    p = pyosmptparser.Parser.new_aa('areas.pbf')
+    p = pyosmptparser.Parser.new_aa(AREAS_PBF)
     areas = p.get_areas(150)
     # 3 boundary relations + 1 standalone closed way; the bus route is filtered out
     assert sorted((a.id_type, a.id) for a in areas) == [('r', 100), ('r', 200), ('r', 300), ('w', 6)]
@@ -120,18 +127,18 @@ def test_get_areas_builds_multipolygons():
 
 
 def test_get_areas_with_generic_filter_and_num_threads():
-    p = pyosmptparser.Parser('areas.pbf', 'admin_level=8', num_threads=2)
+    p = pyosmptparser.Parser(AREAS_PBF, 'admin_level=8', num_threads=2)
     assert sorted(a.id for a in p.get_areas(150)) == [200, 300]
 
 
 def test_node_role():
-    p = pyosmptparser.Parser.new_ptv2('areas.pbf')
+    p = pyosmptparser.Parser.new_ptv2(AREAS_PBF)
     bus = p.get_public_transports()[0]
     assert bus.id == 400
     assert [(s.id, s.role) for s in bus.stops] == [(61, 'stop')]
     assert repr(bus.stops[0]) == 'Node(id=61, lon=0.5, lat=0.5, role="stop")'
 
-    p = pyosmptparser.Parser.new_ptv2('test.pbf')
+    p = pyosmptparser.Parser.new_ptv2(TEST_PBF)
     pt = [p for p in p.get_public_transports() if p.id == 2030162][0]
     assert {s.role for s in pt.stops} <= {'stop', 'platform', 'stop_exit_only', 'platform_exit_only',
                                           'stop_entry_only', 'platform_entry_only'}
@@ -143,19 +150,19 @@ def test_missing_file_raises_for_areas():
 
 
 def test_results_are_sorted_by_id_whatever_the_thread_count():
-    ids = [(a.id_type, a.id) for a in pyosmptparser.Parser.new_aa('areas.pbf', 1).get_areas(150)]
+    ids = [(a.id_type, a.id) for a in pyosmptparser.Parser.new_aa(AREAS_PBF, 1).get_areas(150)]
     assert ids == [('r', 100), ('r', 200), ('r', 300), ('w', 6)]
-    assert ids == [(a.id_type, a.id) for a in pyosmptparser.Parser.new_aa('areas.pbf', 3).get_areas(150)]
+    assert ids == [(a.id_type, a.id) for a in pyosmptparser.Parser.new_aa(AREAS_PBF, 3).get_areas(150)]
 
-    pt_ids = [pt.id for pt in pyosmptparser.Parser.new_ptv2('test.pbf', 1).get_public_transports()]
+    pt_ids = [pt.id for pt in pyosmptparser.Parser.new_ptv2(TEST_PBF, 1).get_public_transports()]
     assert pt_ids == [85965, 2030162]
-    assert pt_ids == [pt.id for pt in pyosmptparser.Parser.new_ptv2('test.pbf', 4).get_public_transports()]
+    assert pt_ids == [pt.id for pt in pyosmptparser.Parser.new_ptv2(TEST_PBF, 4).get_public_transports()]
 
 
 def test_platform_way_members_are_not_part_of_the_route():
     # areas.pbf: route 400 is a closed ring (ways 1 + 2) plus way 8, a `platform` area
     # beside the road; route 500 lists its ways starting from the middle of the chain
-    p = pyosmptparser.Parser.new_ptv2('areas.pbf')
+    p = pyosmptparser.Parser.new_ptv2(AREAS_PBF)
     pts = p.get_public_transports()
     assert [pt.id for pt in pts] == [400, 500]
 
@@ -174,7 +181,7 @@ def test_platform_way_members_are_not_part_of_the_route():
 
 
 def test_checker_report():
-    pts = pyosmptparser.Parser.new_ptv2('areas.pbf').get_public_transports()
+    pts = pyosmptparser.Parser.new_ptv2(AREAS_PBF).get_public_transports()
     out_of_order = pts[1]
     checker = out_of_order.checker
     assert len(checker['checks']) == 38
@@ -189,7 +196,7 @@ def test_checker_report():
 
 
 def test_public_transport_set_linked_entities():
-    pt_set = pyosmptparser.Parser.new_ptv2('linked.pbf').get_public_transport_set()
+    pt_set = pyosmptparser.Parser.new_ptv2(LINKED_PBF).get_public_transport_set()
     assert len(pt_set.routes) > 0
     assert len(pt_set.route_masters) > 0
     assert len(pt_set.stop_areas) > 0
@@ -233,22 +240,22 @@ def test_public_transport_set_linked_entities():
 
 def test_options():
     new = pyosmptparser.Parser.new_ptv2
-    only_check = new('areas.pbf', options={'convert': False}).get_public_transports()[0]
+    only_check = new(AREAS_PBF, options={'convert': False}).get_public_transports()[0]
     assert only_check.converter is None and only_check.geometry == []
     assert only_check.checker is not None
 
-    only_convert = new('areas.pbf', options='{"check": false}').get_public_transports()[0]
+    only_convert = new(AREAS_PBF, options='{"check": false}').get_public_transports()[0]
     assert only_convert.checker is None and len(only_convert.geometry) == 1
 
-    off = new('areas.pbf', options={'check': {'version_tag': False}}).get_public_transports()[0]
+    off = new(AREAS_PBF, options={'check': {'version_tag': False}}).get_public_transports()[0]
     assert _status(off.checker, 'version_tag') == 'skipped'
 
-    assert new('areas.pbf', options={'modes': ['tram']}).get_public_transports() == []
+    assert new(AREAS_PBF, options={'modes': ['tram']}).get_public_transports() == []
 
     with pytest.raises(ValueError):
-        new('areas.pbf', options={'unknown': 1})
+        new(AREAS_PBF, options={'unknown': 1})
     with pytest.raises(ValueError):
-        new('areas.pbf', options='not json')
+        new(AREAS_PBF, options='not json')
 
 
 def test_reads_osm_xml(tmp_path):
@@ -268,7 +275,7 @@ def test_reads_osm_xml(tmp_path):
 
 def test_drift_and_strict_2011():
     def area_or_building(options):
-        pt_set = pyosmptparser.Parser.new_ptv2('linked.pbf', options=options).get_public_transport_set()
+        pt_set = pyosmptparser.Parser.new_ptv2(LINKED_PBF, options=options).get_public_transport_set()
         checks = [c for st in pt_set.stations for c in st.checker['checks'] if c['check'] == 'area_or_building']
         return {(c['status'], c.get('drift')) for c in checks}
 
@@ -279,7 +286,7 @@ def test_drift_and_strict_2011():
 
 
 def test_lists_are_handed_over_once():
-    p = pyosmptparser.Parser.new_ptv2("linked.pbf")
+    p = pyosmptparser.Parser.new_ptv2(LINKED_PBF)
     pt_set = p.get_public_transport_set()
     assert repr(pt_set) == repr(p.get_public_transport_set())
     for name in ("routes", "route_masters", "stop_areas", "stations", "stop_area_groups"):

@@ -22,9 +22,9 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/cualbondi/pyosmptparser"
-Repository = "https://github.com/cualbondi/pyosmptparser"
-Changelog = "https://github.com/cualbondi/pyosmptparser/blob/master/CHANGELOG.md"
+Homepage = "https://github.com/cualbondi/osmptparser/tree/master/pyosmptparser"
+Repository = "https://github.com/cualbondi/osmptparser"
+Changelog = "https://github.com/cualbondi/osmptparser/blob/master/pyosmptparser/CHANGELOG.md"
 "Rust library" = "https://github.com/cualbondi/osmptparser"
 "Live PTv2 checker" = "https://cualbondi.com/osmptv2-broken/"
 Cualbondi = "https://cualbondi.com/"

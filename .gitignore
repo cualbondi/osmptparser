@@ -5,6 +5,13 @@
 /*.o5m
 .vscode
 .env
+.env/
+.venv/
+.tox
+__pycache__/
+pyosmptparser.so
+/dist
+/pyosmptparser/dist
 /cobertura.xml
 /flamegraph.svg
 /pkg
