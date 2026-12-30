@@ -1,3 +1,7 @@
+[workspace]
+members = [".", "pyosmptparser"]
+default-members = ["."]
+
 [package]
 name = "osmptparser"
 description = "Openstreetmap Public Transport Parser"

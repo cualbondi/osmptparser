@@ -117,6 +117,10 @@ let parser = Parser::new_from_str(r#"{"elements": []}"#, 1, "natural=beach".to_s
 let relation = parser.get_relation_from_id(85965);
 ```
 
+## Python
+
+Python bindings live in [`pyosmptparser/`](pyosmptparser/README.md) and are published to PyPI as [pyosmptparser](https://pypi.org/project/pyosmptparser/) (`pip install pyosmptparser`).
+
 ## JavaScript (wasm)
 
 The library builds to WebAssembly with [wasm-pack](https://github.com/wasm-bindgen/wasm-pack), to check a route in the browser while it is edited. The wasm build reads OSM JSON and OSM XML, not PBF, and uses no threads.

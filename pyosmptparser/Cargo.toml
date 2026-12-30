@@ -1,0 +1,19 @@
+[package]
+name = "pyosmptparser"
+version = "7.2.0"
+authors = ["Julian Perelli <jperelli@gmail.com>"]
+edition = "2021"
+license = "AGPL-3.0-or-later"
+readme = "README.md"
+description = "Python bindings for osmptparser, the OpenStreetMap public transport parser"
+repository = "https://github.com/cualbondi/osmptparser"
+
+[lib]
+name = "pyosmptparser"
+crate-type = ["cdylib"]
+
+[dependencies]
+osmptparser = { path = "..", default-features = false }
+
+pyo3 = { version = "0.27", features = ["extension-module", "abi3-py39"] }
+num_cpus = "1.17.0"

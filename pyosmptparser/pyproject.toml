@@ -1,0 +1,33 @@
+[build-system]
+requires = ["maturin>=1.0,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "pyosmptparser"
+# The version of the osmptparser crate it wraps (Cargo.toml), plus .postN for a release that only
+# changes the bindings.
+version = "7.2.0.post1"
+description = "Python bindings for osmptparser, the OpenStreetMap public transport parser"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "AGPL-3.0-or-later" }
+authors = [{ name = "Julian Perelli", email = "jperelli@gmail.com" }]
+keywords = ["openstreetmap", "osm", "pbf", "public transport", "gtfs", "rust"]
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
+    "Topic :: Scientific/Engineering :: GIS",
+]
+
+[project.urls]
+Homepage = "https://github.com/cualbondi/osmptparser/tree/master/pyosmptparser"
+Repository = "https://github.com/cualbondi/osmptparser"
+Changelog = "https://github.com/cualbondi/osmptparser/blob/master/pyosmptparser/CHANGELOG.md"
+"Rust library" = "https://github.com/cualbondi/osmptparser"
+"Live PTv2 checker" = "https://cualbondi.com/osmptv2-broken/"
+Cualbondi = "https://cualbondi.com/"
+
+[tool.maturin]
+bindings = "pyo3"
