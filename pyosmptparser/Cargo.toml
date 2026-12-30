@@ -15,5 +15,5 @@ crate-type = ["cdylib"]
 [dependencies]
 osmptparser = { path = "..", default-features = false }
 
-pyo3 = { version = "0.27", features = ["extension-module", "abi3-py39"] }
+pyo3 = { version = "0.29", features = ["extension-module", "abi3-py39"] }
 num_cpus = "1.17.0"
