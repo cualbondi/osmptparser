@@ -134,7 +134,7 @@ To use a local checkout of the Rust library, point the dependency at it in `Carg
 
 ## Release
 
-1. Bump `version` in `Cargo.toml` (and `osmptparser` there if the Rust library was released), update `CHANGELOG.md`, commit.
+1. The version is the one of the `osmptparser` crate it wraps. For a new `osmptparser` release, bump `version` and `osmptparser` in `Cargo.toml` and set the same `version` in `pyproject.toml`. For a release that only changes the bindings, keep `Cargo.toml` and add a post-release in `pyproject.toml` (`7.2.0.post1`); `pyosmptparser.__version__` stays the wrapped version. Update `CHANGELOG.md`, commit.
 2. Tag and push: `git tag v3.0.0 && git push origin master v3.0.0`.
 3. The [CI workflow](.github/workflows/CI.yml) builds all wheels and the sdist, runs the tests, and publishes to PyPI through [trusted publishing](https://docs.pypi.org/trusted-publishers/) (one-time setup on PyPI: owner `cualbondi`, repository `pyosmptparser`, workflow `CI.yml`, environment `pypi`).
 

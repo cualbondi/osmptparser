@@ -4,6 +4,9 @@ build-backend = "maturin"
 
 [project]
 name = "pyosmptparser"
+# The version of the osmptparser crate it wraps (Cargo.toml), plus .postN for a release that only
+# changes the bindings.
+version = "7.2.0.post1"
 description = "Python bindings for osmptparser, the OpenStreetMap public transport parser"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -17,7 +20,6 @@ classifiers = [
     "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
     "Topic :: Scientific/Engineering :: GIS",
 ]
-dynamic = ["version"]
 
 [project.urls]
 Homepage = "https://github.com/cualbondi/pyosmptparser"

@@ -1,3 +1,10 @@
+## v7.2.0.post1
+
+Bindings only, still osmptparser v7.2.0: less memory and time reading the results, no change to what is parsed.
+
+ - Changed: the lists of a `PublicTransportSet` (`routes`, `route_masters`, `stop_areas`, `stations`, `stop_area_groups`), `stops` and `members` are handed to Python on the first read and the same list is returned on the next ones. Before, every read copied the Rust data again (`pt_set.stop_areas` cloned every stop area), and the objects were held twice once Python kept them. Treat the lists as read-only, or copy before changing them: a change is now seen by the next read.
+ - Unchanged: `tags`, `info`, `geometry`, `checker` and `converter` are still built on every read. Keeping them was measured and costs more memory than it saves time.
+
 ## v7.2.0
 
 Upgrade to [osmptparser v7.2.0](https://github.com/cualbondi/osmptparser/blob/master/CHANGELOG.md): a roundabout listed whole in a route is driven only from the node the route enters it by to the node it leaves it by, with no gap joined. New workaround `cut_roundabouts` and converter check `roundabouts_cut`, a warning for each time the route goes through such a roundabout.

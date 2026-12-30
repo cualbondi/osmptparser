@@ -276,3 +276,23 @@ def test_drift_and_strict_2011():
     assert ('error', 'contradicted') not in area_or_building(None)
     assert ('skipped', 'contradicted') in area_or_building(None)
     assert ('error', 'contradicted') in area_or_building({'check': {'strict_2011': True}})
+
+
+def test_lists_are_handed_over_once():
+    p = pyosmptparser.Parser.new_ptv2("linked.pbf")
+    pt_set = p.get_public_transport_set()
+    assert repr(pt_set) == repr(p.get_public_transport_set())
+    for name in ("routes", "route_masters", "stop_areas", "stations", "stop_area_groups"):
+        entities = getattr(pt_set, name)
+        assert entities and entities is getattr(pt_set, name)
+        for entity in entities:
+            for attr in ("stops", "members"):
+                if hasattr(entity, attr):
+                    assert getattr(entity, attr) is getattr(entity, attr), (name, attr)
+            assert entity.tags == entity.tags and entity.checker == entity.checker
+    route = pt_set.routes[0]
+    assert route.stops and route.geometry == route.geometry
+    assert len(pt_set.routes) == int(repr(pt_set).split("routes=")[1].split(",")[0])
+
+    pt = p.get_public_transports()[0]
+    assert pt.stops and pt.stops is pt.stops
