@@ -10,7 +10,7 @@ use super::report::{bbox, Check, Element, Issue, OsmType, Report, Severity};
 
 /// ids of the converter checks, in the order they are reported, with the v4 parse
 /// status code each one replaces
-pub const CHECKS: [(&str, Option<u64>); 8] = [
+pub const CHECKS: [(&str, Option<u64>); 9] = [
     ("sorted", Some(101)),
     ("gaps_joined", Some(102)),
     ("way_removed", Some(104)),
@@ -18,6 +18,7 @@ pub const CHECKS: [(&str, Option<u64>); 8] = [
     ("duplicates_removed", Some(106)),
     ("loops_spliced", None),
     ("spurs_driven_back", None),
+    ("roundabouts_cut", None),
     ("broken", Some(501)),
 ];
 
@@ -140,6 +141,7 @@ pub(super) fn report(ways: &[&Way], line: &Line, workarounds: &Workarounds) -> R
             "duplicates_removed" => workarounds.remove_duplicates,
             "loops_spliced" => workarounds.splice_loops,
             "spurs_driven_back" => workarounds.drive_back_spurs.is_some(),
+            "roundabouts_cut" => workarounds.cut_roundabouts,
             _ => true,
         };
         let check = Check::new(id, None, None, code);
@@ -187,6 +189,19 @@ pub(super) fn report(ways: &[&Way], line: &Line, workarounds: &Workarounds) -> R
                         ids(&along)
                     );
                     warning(id, message, json!({ "length_m": meters(*length) }), &along)
+                })
+                .collect(),
+            "roundabouts_cut" => line
+                .roundabouts
+                .iter()
+                .map(|(way, entry, exit)| {
+                    let message = format!(
+                        "a roundabout listed whole was driven from node {} to node {} only: way {}",
+                        entry.id, exit.id, ways[*way].id
+                    );
+                    let data = json!({ "entry_node": entry.id, "exit_node": exit.id });
+                    let nodes = [entry, exit];
+                    issue(id, Severity::Warning, message, data, &[ways[*way]], &nodes)
                 })
                 .collect(),
             "broken" if line.status == ParseStatus::Broken => {

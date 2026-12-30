@@ -259,13 +259,17 @@ fn get_public_transports_drives_a_stem_listed_once_out_and_back() {
 fn get_public_transports_drives_roundabouts_listed_whole_from_entry_to_exit() {
     // r5401980 (bus, line 40, Donostia) version 55: its roundabouts are listed
     // whole, each one way. Only the arc from the entry to the exit is driven,
-    // with no gap to join and nothing to report
+    // with no gap to join, and each one is reported as cut
     let parser = ptv2("tests/r5401980.pbf", 1, 0.0);
     let pts = parser.get_public_transports();
     assert_eq!(pts.len(), 1);
     assert_eq!(pts[0].id, 5401980);
     assert_eq!(v4_code(&pts[0]), 0);
-    assert!(pts[0].converter.as_ref().unwrap().issues.is_empty());
+    let converter = pts[0].converter.as_ref().unwrap();
+    assert_eq!(status(converter, "roundabouts_cut"), Status::Warning);
+    let cut = converter.issues_of("roundabouts_cut").count();
+    assert_eq!(cut, 6);
+    assert_eq!(converter.issues.len(), cut);
     assert_eq!(pts[0].geometry.len(), 1);
     assert_eq!(pts[0].geometry[0].len(), 822);
 }
@@ -394,6 +398,7 @@ fn converter_reports_the_workarounds_it_needed() {
         code(104),
         code(105),
         code(106),
+        None,
         None,
         None,
         code(501),
@@ -549,7 +554,7 @@ fn check_and_convert_can_be_switched_off() {
     );
     assert_eq!(
         properties["converter"]["checks"].as_array().unwrap().len(),
-        8
+        9
     );
     assert_eq!(json["features"][0]["geometry"]["type"], "LineString");
     let issue = &properties["checker"]["issues"][0];

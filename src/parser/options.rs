@@ -79,6 +79,9 @@ pub struct Workarounds {
     pub splice_loops: bool,
     /// drive a dead end that is listed once out and back
     pub drive_back_spurs: Option<DriveBackSpurs>,
+    /// drive a roundabout listed whole from the node the route enters it by to the
+    /// node it leaves it by only
+    pub cut_roundabouts: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -135,6 +138,7 @@ impl Default for Workarounds {
             remove_duplicates: true,
             splice_loops: true,
             drive_back_spurs: Some(DriveBackSpurs::default()),
+            cut_roundabouts: true,
         }
     }
 }
@@ -172,6 +176,7 @@ impl Workarounds {
             remove_duplicates: false,
             splice_loops: false,
             drive_back_spurs: None,
+            cut_roundabouts: false,
         }
     }
 
@@ -410,6 +415,7 @@ fn workarounds(mut section: Section) -> Result<Workarounds, String> {
         }
         None => None,
     };
+    let cut_roundabouts = section.switch("cut_roundabouts")?;
     section.finish()?;
     Ok(Workarounds {
         sort,
@@ -418,6 +424,7 @@ fn workarounds(mut section: Section) -> Result<Workarounds, String> {
         remove_duplicates,
         splice_loops,
         drive_back_spurs,
+        cut_roundabouts,
     })
 }
 
@@ -454,7 +461,8 @@ mod tests {
                     "remove_ways": { "max_length_share": 0.02, "max_components": 2 },
                     "remove_duplicates": true,
                     "splice_loops": true,
-                    "drive_back_spurs": { "max_length_share": 0.25 }
+                    "drive_back_spurs": { "max_length_share": 0.25 },
+                    "cut_roundabouts": true
                 }
             },
             "layout": "grouped",
@@ -509,7 +517,8 @@ mod tests {
 
         let json = r#"{ "convert": { "workarounds": {
             "sort": false, "join_gaps": false, "remove_ways": false,
-            "remove_duplicates": false, "splice_loops": false, "drive_back_spurs": false
+            "remove_duplicates": false, "splice_loops": false, "drive_back_spurs": false,
+            "cut_roundabouts": false
         } } }"#;
         let options = Options::from_json(json).unwrap();
         assert_eq!(options.convert.unwrap().workarounds, Workarounds::none());
